@@ -1,170 +1,268 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
 const sb = url && key ? createClient(url, key) : null;
-const modules = [
-  ["Wanafunzi", "Usajili na taarifa za wanafunzi."],
-  ["Mitihani na matokeo", "Usimamizi wa mitihani na ripoti za matokeo."],
-  ["Ratiba", "Kuandaa na kusimamia ratiba za shule."],
-  ["Walimu na madarasa", "Taarifa za walimu, madarasa na masomo."],
-  ["Ripoti", "Ripoti za kitaaluma na taarifa za shule."],
-  ["Mialiko ya watumiaji", "Mialiko na ruhusa za watumishi."]
+
+const menuGroups = [
+  { label: 'Menyu Kuu', items: [
+    ['Dashibodi', 'dashboard'], ['Peramiho Assistance', 'peramiho-assistance'],
+    ['Matangazo', 'announcements'], ['Matukio', 'events'], ['Maktaba', 'library'],
+    ['Ujumbe wa Wageni', 'messages'], ['Mawasiliano ya Walimu', 'staff-communication']
+  ]},
+  { label: 'Walimu na Uingizaji wa Matokeo', items: [
+    ['Simamia Walimu', 'profiles'], ['Panga Walimu na Vidato', 'teacher-assignments'],
+    ['Ratiba za Masomo', 'timetable'], ['Tuma Maombi ya Matokeo', 'results-requests'],
+    ['Maendeleo ya Upakiaji wa Matokeo', 'examinations'], ['Teacher Performance', 'teacher-performance']
+  ]},
+  { label: 'Usimamizi', items: [
+    ['Malipo', 'payments'], ['Matokeo', 'results'], ['Vituo vya Mitihani', 'exam-centres'],
+    ['Academic Analytics', 'academic-analytics'], ['Ripoti', 'reports'], ['Wanafunzi', 'students'],
+    ['Madarasa', 'classes'], ['Masomo', 'subjects'], ['Mahudhurio', 'attendance'],
+    ['Mipangilio', 'settings'], ['Backup na Storage', 'backup']
+  ]}
 ];
 
-export default function App() {
-  const [session, setSession] = useState(null);
-  const [rows, setRows] = useState([]);
-  const [busy, setBusy] = useState(true);
-  const [loggingIn, setLoggingIn] = useState(false);
+const pages = {
+  students: { title: 'Wanafunzi', table: 'students', description: 'Orodha ya wanafunzi wa shule na tawi ulilopangiwa.', columns: [['student_number','Namba'],['first_name','Jina la kwanza'],['middle_name','Jina la kati'],['last_name','Jina la mwisho'],['gender','Jinsia'],['guardian_name','Mzazi/Mlezi'],['guardian_phone','Simu ya mlezi'],['status','Hali']] },
+  profiles: { title: 'Walimu na Watumishi', table: 'teachers', description: 'Taarifa za walimu na watumishi waliopo kwenye shule.', columns: [['employee_number','Namba ya ajira'],['first_name','Jina la kwanza'],['last_name','Jina la mwisho'],['phone','Simu'],['email','Barua pepe'],['status','Hali']] },
+  classes: { title: 'Madarasa na Vidato', table: 'classes', description: 'Madarasa yaliyosajiliwa kwa ngazi na tawi husika.', columns: [['name','Jina la darasa'],['level','Ngazi'],['academic_year_id','Mwaka wa masomo']] },
+  subjects: { title: 'Masomo', table: 'subjects', description: 'Masomo yaliyowekwa kwa ngazi, mkondo na aina yake.', columns: [['name','Somo'],['level','Ngazi'],['stream','Mkondo'],['subject_kind','Aina'],['is_compulsory','Lazima'],['is_offered','Linafundishwa']] },
+  examinations: { title: 'Mitihani', table: 'exams', description: 'Mitihani iliyopangwa kwa shule na tawi husika.', columns: [['name','Jina la mtihani'],['level','Ngazi'],['term_name','Muhula'],['starts_on','Tarehe']] },
+  results: { title: 'Matokeo', table: 'exam_results', description: 'Rekodi za matokeo zilizohifadhiwa kwenye mfumo.', columns: [['exam_id','Mtihani'],['student_id','Mwanafunzi'],['subject_id','Somo'],['marks','Alama'],['grade','Daraja'],['remarks','Maoni']] },
+  timetable: { title: 'Ratiba za Masomo', table: 'timetable_entries', description: 'Vipindi vya masomo kwa siku, darasa na muda.', columns: [['day_of_week','Siku'],['starts_at','Muda wa kuanza'],['ends_at','Muda wa kumaliza'],['class_id','Darasa'],['subject_id','Somo'],['teacher_id','Mwalimu'],['room','Chumba']] },
+  attendance: { title: 'Mahudhurio', table: 'attendance', description: 'Rekodi za mahudhurio ya wanafunzi.', columns: [['attendance_date','Tarehe'],['student_id','Mwanafunzi'],['class_id','Darasa'],['status','Hali'],['remarks','Maelezo']] },
+  'teacher-assignments': { title: 'Ugawaji wa Walimu', table: 'teacher_subjects', description: 'Uhusiano wa mwalimu, somo na darasa.', columns: [['teacher_id','Mwalimu'],['subject_id','Somo'],['class_id','Darasa']] }
+};
+
+const formatValue = (value) => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Ndiyo' : 'Hapana';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+};
+
+function Icon({ name }) {
+  const paths = {
+    dashboard: 'M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6',
+    users: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M20 8v6m3-3h-6',
+    calendar: 'M8 3v4m8-4v4M4 9h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Z',
+    chart: 'M4 19V5m0 14h17M8 15v-4m4 4V7m4 8v-6',
+    book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5zM4 16h16',
+    message: 'M4 5h16v11H9l-5 4z',
+    settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 12l-2-1 2-4 2 1 2-2-1-2 4-2 1 2h3l1-2 4 2-1 2 2 2 2-1 2 4-2 1v3l2 1-2 4-2-1-2 2 1 2-4 2-1-2h-3l-1 2-4-2 1-2-2-2-2 1-2-4 2-1z',
+    logout: 'M10 17l5-5-5-5m5 5H3m10-9h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6'
+  };
+  return <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] || paths.book}/></svg>;
+}
+
+function Login({ onLogin }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-
-  async function load(user) {
-    setBusy(true);
-    setError('');
-    const q = await sb.from('memberships')
-      .select('id,school_id,branch_id,role,status')
-      .eq('user_id', user.id)
-      .eq('status', 'active');
-    if (q.error) {
-      setError(q.error.message);
-      setBusy(false);
-      return;
-    }
-    const memberships = q.data || [];
-    const allowed = memberships.filter(m => m.role === 'secretary' || m.role === 'school_owner');
-    const ids = [...new Set(allowed.map(m => m.school_id))];
-    const branchIds = [...new Set(allowed.map(m => m.branch_id).filter(Boolean))];
-    const [schools, branches] = await Promise.all([
-      ids.length ? sb.from('schools').select('id,name,slug,status').in('id', ids) : Promise.resolve({ data: [] }),
-      branchIds.length ? sb.from('branches').select('id,name').in('id', branchIds) : Promise.resolve({ data: [] })
-    ]);
-    if (schools.error || branches.error) {
-      setError((schools.error || branches.error).message);
-      setRows([]);
-    } else {
-      const schoolMap = new Map((schools.data || []).map(x => [x.id, x]));
-      const branchMap = new Map((branches.data || []).map(x => [x.id, x]));
-      setRows(allowed.map(m => ({
-        ...m,
-        school: schoolMap.get(m.school_id),
-        branch: branchMap.get(m.branch_id)
-      })).filter(m => m.school));
-    }
-    setBusy(false);
-  }
-
-  useEffect(() => {
-    if (!sb) { setBusy(false); return; }
-    let live = true;
-    sb.auth.getSession().then(({ data }) => {
-      if (!live) return;
-      setSession(data.session);
-      if (data.session) load(data.session.user);
-      else setBusy(false);
-    });
-    const { data: { subscription } } = sb.auth.onAuthStateChange((_event, next) => {
-      if (!live) return;
-      setSession(next);
-      if (next) load(next.user);
-      else setRows([]);
-    });
-    return () => { live = false; subscription.unsubscribe(); };
-  }, []);
-
-  async function login(event) {
+  const [busy, setBusy] = useState(false);
+  async function submit(event) {
     event.preventDefault();
-    if (!(/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,12}$/.test(password) || /^\d{8,12}$/.test(password))) {
+    if (!(/^(?=.*[A-Za-z])(?=.*\\d)[A-Za-z\\d]{8,12}$/.test(password) || /^\\d{8,12}$/.test(password))) {
       setError('Tumia password yenye herufi na namba (8–12), au PIN ya zamani yenye tarakimu 8–12.');
       return;
     }
-    setLoggingIn(true);
-    setError('');
-    try {
-      const { data, error: invokeError } = await sb.functions.invoke('secretary-pin-auth', {
-        body: { action: 'login', password }
-      });
-      if (invokeError) throw invokeError;
-      if (data?.error) throw new Error(data.error);
-      if (!data?.session?.access_token || !data?.session?.refresh_token) {
-        throw new Error('Imeshindikana kuanzisha session. Jaribu tena.');
-      }
-      const { error: sessionError } = await sb.auth.setSession({
-        access_token: data.session.access_token,
-        refresh_token: data.session.refresh_token
-      });
-      if (sessionError) throw sessionError;
-      setPassword('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Password haijathibitishwa. Jaribu tena.');
-    } finally {
-      setLoggingIn(false);
-    }
+    setBusy(true); setError('');
+    try { await onLogin(password); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuingia. Jaribu tena.'); }
+    finally { setBusy(false); }
   }
+  return <div className="login-screen">
+    <header className="login-top"><div className="brand-mark">S</div><div><b>Shule<span>Hub</span></b><small>SECRETARY PORTAL</small></div></header>
+    <section className="login-card">
+      <div className="login-symbol"><Icon name="users"/></div>
+      <p className="eyebrow">KARIBU TENA</p><h1>Ingia kwenye mfumo</h1>
+      <p className="muted">Tumia password uliyopewa na mmiliki wa shule. Huhitaji email wala akaunti ya Google.</p>
+      <form onSubmit={submit}>
+        <label htmlFor="secretary-password">Password ya kuingia</label>
+        <input id="secretary-password" type="password" autoComplete="current-password" minLength={8} maxLength={12} required value={password} onChange={e=>setPassword(e.target.value.replace(/[^A-Za-z0-9]/g,'').slice(0,12))} placeholder="Ingiza password yako"/>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary-btn full" disabled={busy || password.length<8}>{busy?'Inathibitisha…':'Ingia kwenye portal'}</button>
+      </form>
+      <p className="login-help">Umesahau password? Wasiliana na mmiliki wa shule akupe password mpya.</p>
+    </section>
+    <footer className="login-footer">ShuleHub · Mfumo salama wa usimamizi wa shule</footer>
+  </div>;
+}
 
-  async function logout() {
-    await sb.auth.signOut();
-    setSession(null);
-    setRows([]);
-  }
-
-  if (!sb) return <>
-    <header className="top"><b className="brand">Shule<span>Hub</span></b></header>
-    <main className="wrap"><section className="panel"><h1>Mipangilio haijakamilika</h1><p className="muted">Weka VITE_SUPABASE_URL na VITE_SUPABASE_PUBLISHABLE_KEY kwenye GitHub Actions secrets.</p></section></main>
-  </>;
-
-  if (!session) return <>
-    <header className="top"><b className="brand">Shule<span>Hub</span> <small className="portal-tag">/ Secretary Portal</small></b></header>
-    <main className="login-wrap">
-      <section className="login-card">
-        <span className="eyebrow">INGIA KWENYE AKAUNTI YAKO</span>
-        <h1 className="heading">Secretary Portal</h1>
-        <p className="muted">Ingiza password uliyopewa na mmiliki wa shule. Huhitaji email wala akaunti ya Google.</p>
-        <form onSubmit={login} className="pin-form">
-          <label htmlFor="secretary-password">Password ya kuingia</label>
-          <input id="secretary-password" type="password" autoComplete="current-password"
-            pattern="[A-Za-z0-9]{8,12}" minLength={8} maxLength={12} required value={password}
-            onChange={e => setPassword(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 12))}
-            placeholder="Ingiza password yako" />
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn login-btn" disabled={loggingIn || password.length < 8}>
-            {loggingIn ? 'Inathibitisha…' : 'Ingia'}
-          </button>
-        </form>
-        <p className="login-help">Umesahau password? Wasiliana na mmiliki wa shule ili akupe password mpya.</p>
-      </section>
-    </main>
-    <footer className="foot">ShuleHub · Ufikiaji wa mfumo unalindwa kwa password</footer>
-  </>;
-
-  const allowed = rows.filter(m => m.role === 'secretary' || m.role === 'school_owner');
-  const displayName = session.user.user_metadata?.full_name || 'Secretary';
+function Sidebar({ active, onNavigate, onLogout, displayName, schoolName, mobileOpen, closeMobile }) {
+  const [expanded, setExpanded] = useState({'Menyu Kuu':true,'Walimu na Uingizaji wa Matokeo':true,'Usimamizi':true});
+  const content = <div className="sidebar-inner">
+    <div className="sidebar-brand"><div className="brand-mark">S</div><div><b>Shule<span>Hub</span></b><small>SECRETARY PORTAL</small></div></div>
+    <nav className="side-nav" aria-label="Menyu ya mfumo">
+      {menuGroups.map(group=><section className="nav-group" key={group.label}>
+        <button className="group-toggle" aria-expanded={!!expanded[group.label]} onClick={()=>setExpanded(v=>({...v,[group.label]:!v[group.label]}))}>{group.label}<span>{expanded[group.label]?'⌄':'›'}</span></button>
+        {expanded[group.label] && group.items.map(([label,key])=><button key={key} className={'nav-link '+(active===key?'active':'')} onClick={()=>{onNavigate(key);closeMobile();}}>
+          <Icon name={key==='dashboard'?'dashboard':key.includes('result')||key==='examinations'?'chart':key.includes('event')||key==='timetable'?'calendar':key.includes('message')||key.includes('assistance')?'message':key==='settings'||key==='backup'?'settings':key==='library'?'book':'users'}/>
+          <span>{label}</span>{active===key&&<i/>}
+        </button>)}
+      </section>)}
+    </nav>
+    <div className="sidebar-account"><div className="avatar">{(displayName||'S').slice(0,1).toUpperCase()}</div><div className="account-copy"><b>{displayName}</b><small>{schoolName}</small></div></div>
+    <button className="logout-btn" onClick={onLogout}><Icon name="logout"/> Toka kwenye mfumo</button>
+  </div>;
   return <>
-    <header className="top">
-      <b className="brand">Shule<span>Hub</span> <small className="portal-tag">/ Secretary Portal</small></b>
-      <div className="account-menu"><small>{displayName}</small><button className="btn light" onClick={logout}>Toka</button></div>
-    </header>
-    <main className="wrap">
-      <span className="eyebrow">MFUMO WA PAMOJA KWA SHULE ZOTE</span>
-      <h1 className="heading">Karibu, {displayName}</h1>
-      <p className="muted" style={{maxWidth:680}}>Simamia shughuli za shule kulingana na ruhusa ulizopewa. Taarifa zinachujwa kwa shule na tawi ulilopangiwa kupitia ruhusa za Supabase.</p>
-      {busy ? <div className="panel">Inapakia ruhusa zako...</div> : <>
-        <h2 className="section-title">Shule ulizopangiwa <span className="pill">{allowed.length}</span></h2>
-        {error && <p className="error">{error}</p>}
-        {allowed.length === 0 ? <div className="panel"><h3>Hakuna ruhusa ya portal hii</h3><p className="muted">Akaunti hii haina jukumu la Secretary. Wasiliana na mmiliki wa shule.</p></div> :
-          <div className="list">{allowed.map(m => <article className="school" key={m.id}>
-            <div><strong>{m.school.name}</strong><small>{m.branch?.name || 'Tawi kuu'} · {m.role}</small></div>
-            <span className="pill">{m.school.status || 'Active'}</span>
-          </article>)}</div>}
-        <h2 className="section-title">Huduma za portal</h2>
-        <div className="grid">{modules.map(([name, description]) => <article className="tile" key={name}>
-          <h3>{name}</h3><p>{description}</p><p className="tile-status"><span className="pill">Inajengwa</span></p>
-        </article>)}</div>
-      </>}
-    </main>
-    <footer className="foot">ShuleHub · Taarifa za kila shule zinalindwa kwa ruhusa zake</footer>
+    <aside className="sidebar desktop-sidebar">{content}</aside>
+    {mobileOpen && <div className="mobile-sidebar-wrap"><button className="mobile-scrim" aria-label="Funga menyu" onClick={closeMobile}/><aside className="sidebar mobile-sidebar">{content}</aside></div>}
   </>;
+}
+
+function Dashboard({ school, scope, onNavigate }) {
+  const [stats,setStats]=useState({students:0,teachers:0,classes:0,exams:0,results:0,timetable:0});
+  const [recent,setRecent]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [loadError,setLoadError]=useState('');
+  useEffect(()=>{
+    let live=true;
+    const run=async()=>{
+      setLoading(true);setLoadError('');
+      const tables=['students','teachers','classes','exams','exam_results','timetable_entries'];
+      const responses=await Promise.all(tables.map(table=>{
+        let q=sb.from(table).select('id',{count:'exact',head:true}).eq('school_id',scope.school_id);
+        if(scope.branch_id) q=q.eq('branch_id',scope.branch_id);
+        return q;
+      }));
+      const next={students:0,teachers:0,classes:0,exams:0,results:0,timetable:0};
+      const keys=['students','teachers','classes','exams','results','timetable'];
+      responses.forEach((r,i)=>{next[keys[i]]=r.count||0;});
+      const studentQuery=sb.from('students').select('id,student_number,first_name,middle_name,last_name,status,created_at').eq('school_id',scope.school_id).order('created_at',{ascending:false}).limit(5);
+      const recentRes=scope.branch_id?await studentQuery.eq('branch_id',scope.branch_id):await studentQuery;
+      if(live){setStats(next);setRecent(recentRes.data||[]);setLoadError(responses.find(r=>r.error)?.error?.message||recentRes.error?.message||'');setLoading(false);}
+    };
+    run().catch(e=>{if(live){setLoadError(e.message||'Imeshindikana kupakia dashibodi');setLoading(false);}});
+    return()=>{live=false;};
+  },[scope.school_id,scope.branch_id]);
+  const hour=new Date().getHours();
+  const greeting=hour<12?'Habari za Asubuhi':hour<16?'Habari za Mchana':hour<19?'Habari za Jioni':'Habari za Usiku';
+  const today=new Date().toLocaleDateString('sw-TZ',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const cards=[['Wanafunzi',stats.students,'students','blue'],['Walimu',stats.teachers,'profiles','violet'],['Madarasa',stats.classes,'classes','amber'],['Mitihani',stats.exams,'examinations','green'],['Matokeo',stats.results,'results','rose'],['Vipindi vya ratiba',stats.timetable,'timetable','cyan']];
+  return <div className="page-stack">
+    <section className="hero-panel"><div><span className="online-pill"><i/> MFUMO UPO HEWANI</span><p className="hero-date">{today}</p><h1>{greeting}, {scope.display_name||'Secretary'}</h1><p>Karibu kwenye kituo chako cha usimamizi. Hapa unaweza kuona shughuli na taarifa muhimu za shule kwa haraka.</p></div><div className="hero-school"><small>SHULE INAYOSIMAMIWA</small><b>{school.name}</b><span>{scope.branch?.name||'Tawi kuu'}</span></div></section>
+    {loadError&&<div className="notice warning">Baadhi ya takwimu hazikupatikana: {loadError}</div>}
+    <section><div className="section-head"><div><h2>Muhtasari wa mfumo</h2><p>Takwimu kutoka kwenye hifadhidata ya shule yako</p></div><span className="live-state"><i className={loading?'loading-dot':''}/>{loading?'Inapakia taarifa':'Taarifa zimepakiwa'}</span></div>
+      <div className="stats-grid">{cards.map(([label,value,to,tone])=><button key={label} className="stat-card" onClick={()=>onNavigate(to)}><span className={'stat-icon '+tone}><Icon name={to==='classes'?'book':to==='examinations'||to==='results'?'chart':'users'}/></span><span className="stat-label">{label}</span><b>{loading?'—':Number(value).toLocaleString('sw-TZ')}</b><small>Angalia taarifa <span>→</span></small></button>)}</div>
+    </section>
+    <section><div className="section-head"><div><h2>Vitendo vya haraka</h2><p>Fikia kazi unazotumia mara nyingi</p></div></div><div className="quick-grid">
+      {[['Sajili mwanafunzi','students','＋','blue'],['Simamia walimu','profiles','♙','violet'],['Panga ratiba','timetable','▦','green'],['Tengeneza ripoti','reports','▤','amber'],['Ingiza matokeo','results','↗','rose'],['Mawasiliano ya walimu','staff-communication','✉','cyan']].map(([label,to,icon,tone])=><button className="quick-card" key={to} onClick={()=>onNavigate(to)}><span className={'quick-icon '+tone}>{icon}</span><b>{label}</b><span>Fungua sehemu <i>→</i></span></button>)}
+    </div></section>
+    <section className="content-card"><div className="section-head"><div><h2>Wanafunzi waliosajiliwa hivi karibuni</h2><p>Rekodi za hivi karibuni kutoka shule yako</p></div><button className="text-action" onClick={()=>onNavigate('students')}>Ona wote →</button></div>
+      {loading?<div className="empty-state">Inapakia wanafunzi…</div>:recent.length?<div className="recent-list">{recent.map(s=><div className="recent-row" key={s.id}><div className="avatar student-avatar">{(s.first_name||'M').slice(0,1)}</div><div><b>{[s.first_name,s.middle_name,s.last_name].filter(Boolean).join(' ')}</b><small>{s.student_number||'Bila namba ya usajili'}</small></div><span className="status-tag">{s.status||'Active'}</span></div>)}</div>:<div className="empty-state">Hakuna mwanafunzi aliyesajiliwa bado.</div>}
+    </section>
+  </div>;
+}
+
+function DataPage({ page, scope }) {
+  const [rows,setRows]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [search,setSearch]=useState('');
+  useEffect(()=>{
+    let live=true;
+    async function load(){
+      setLoading(true);setError('');
+      let q=sb.from(page.table).select('*').eq('school_id',scope.school_id).limit(250);
+      if(scope.branch_id) q=q.eq('branch_id',scope.branch_id);
+      const result=await q;
+      if(!live)return;
+      if(result.error){setError(result.error.message);setRows([]);}
+      else setRows(result.data||[]);
+      setLoading(false);
+    }
+    load().catch(e=>{if(live){setError(e.message||'Imeshindikana kupakia taarifa');setLoading(false);}});
+    return()=>{live=false;};
+  },[page.table,scope.school_id,scope.branch_id]);
+  const filtered=useMemo(()=>rows.filter(row=>page.columns.some(([key])=>formatValue(row[key]).toLowerCase().includes(search.toLowerCase()))),[rows,search,page.columns]);
+  return <div className="page-stack">
+    <div className="page-intro"><div><p className="eyebrow">USIMAMIZI WA SHULE</p><h1>{page.title}</h1><p>{page.description}</p></div><span className="record-count">{loading?'…':rows.length} rekodi</span></div>
+    <section className="content-card">
+      <div className="table-toolbar"><div><h2>Orodha ya taarifa</h2><p>Data inachujwa kwa shule na tawi ulilopangiwa.</p></div><input className="search-input" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tafuta kwenye orodha…"/></div>
+      {error&&<div className="notice warning">Imeshindikana kupakia taarifa: {error}</div>}
+      {loading?<div className="empty-state">Inapakia taarifa…</div>:filtered.length?<div className="table-scroll"><table><thead><tr>{page.columns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{filtered.map((row,index)=><tr key={row.id||index}>{page.columns.map(([key])=><td key={key}>{formatValue(row[key])}</td>)}</tr>)}</tbody></table></div>:<div className="empty-state">{rows.length?'Hakuna rekodi inayolingana na utafutaji.':'Hakuna taarifa zilizopo kwenye sehemu hii kwa sasa.'}</div>}
+    </section>
+  </div>;
+}
+
+function FeatureRoadmap({ active }) {
+  const labels={
+    'peramiho-assistance':['Peramiho Assistance','Msaada wa AI, historia ya mazungumzo, hatua zinazohitaji idhini na kumbukumbu za ukaguzi.'],
+    announcements:['Matangazo','Kutengeneza, kuhariri, kuchapisha na kusimamia matangazo ya shule.'],
+    events:['Matukio','Kalenda ya shule, ratiba za matukio na taarifa za shughuli zijazo.'],
+    library:['Maktaba','Usimamizi wa vitabu, nyaraka na rasilimali za shule.'],
+    messages:['Ujumbe wa Wageni','Kupokea na kujibu ujumbe unaotumwa kupitia tovuti ya shule.'],
+    'staff-communication':['Mawasiliano ya Walimu','Ujumbe, taarifa na arifa za watumishi pamoja na Teacher Portal.'],
+    'results-requests':['Maombi ya Matokeo','Kuomba, kufuatilia na kuidhinisha mchakato wa matokeo.'],
+    'teacher-performance':['Teacher Performance','Takwimu na ufuatiliaji wa utendaji wa walimu.'],
+    payments:['Malipo','Kuunganisha malipo na mfumo mkuu wa ShuleHub bila kurudisha subscription gate ya mfumo wa zamani.'],
+    'exam-centres':['Vituo vya Mitihani','Usimamizi wa vituo vya mitihani na taarifa za matokeo.'],
+    'academic-analytics':['Academic Analytics','Uchambuzi wa maendeleo ya kitaaluma na ulinganisho wa matokeo.'],
+    reports:['Ripoti','Kutengeneza, kuhakiki, kuhifadhi na ku-export ripoti za shule.'],
+    settings:['Mipangilio','Mipangilio ya shule kulingana na ruhusa za Secretary.'],
+    backup:['Backup na Storage','Hifadhi rudufu, matumizi ya storage na export za data.']
+  };
+  const [title,description]=labels[active]||['Moduli ya usimamizi','Kazi hii ipo kwenye orodha ya uhamishaji wa mfumo wa reference.'];
+  return <div className="page-stack"><div className="page-intro"><div><p className="eyebrow">MODULI YA SECRETARY PORTAL</p><h1>{title}</h1><p>{description}</p></div></div><section className="content-card migration-card"><div className="migration-icon"><Icon name="book"/></div><h2>Uhamishaji wa moduli hii unaendelea</h2><p>Sehemu hii imeorodheshwa kwenye mpango wa kulinganisha na mfumo wa reference. Sijaweka fomu za majaribio au vitufe visivyofanya kazi; moduli itaunganishwa baada ya kukamilisha ukaguzi wa data, ruhusa na workflows zake.</p><div className="migration-meta"><span>Chanzo: mwiseco-secretary</span><span>Inahitaji uunganishaji wa backend na uthibitishaji</span></div></section></div>;
+}
+
+export default function App() {
+  const [session,setSession]=useState(null);
+  const [memberships,setMemberships]=useState([]);
+  const [activeMembership,setActiveMembership]=useState('');
+  const [busy,setBusy]=useState(true);
+  const [error,setError]=useState('');
+  const [active,setActive]=useState('dashboard');
+  const [mobileOpen,setMobileOpen]=useState(false);
+
+  async function loadMemberships(user) {
+    setBusy(true);setError('');
+    const result=await sb.from('memberships').select('id,school_id,branch_id,role,status,schools(id,name,slug,status),branches(id,name)').eq('user_id',user.id).eq('status','active');
+    if(result.error){setError(result.error.message);setMemberships([]);}
+    else {
+      const allowed=(result.data||[]).filter(m=>m.role==='secretary'||m.role==='school_owner');
+      setMemberships(allowed);
+      setActiveMembership(current=>allowed.some(m=>m.id===current)?current:(allowed[0]?.id||''));
+    }
+    setBusy(false);
+  }
+  useEffect(()=>{
+    if(!sb){setBusy(false);return;}
+    let live=true;
+    sb.auth.getSession().then(({data})=>{if(!live)return;setSession(data.session);if(data.session)loadMemberships(data.session.user);else setBusy(false);});
+    const {data:{subscription}}=sb.auth.onAuthStateChange((_event,next)=>{if(!live)return;setSession(next);if(next)loadMemberships(next.user);else{setMemberships([]);setBusy(false);}});
+    return()=>{live=false;subscription.unsubscribe();};
+  },[]);
+  async function login(password){
+    const {data,error:invokeError}=await sb.functions.invoke('secretary-pin-auth',{body:{action:'login',password}});
+    if(invokeError)throw invokeError;
+    if(data?.error)throw new Error(data.error);
+    if(!data?.session?.access_token||!data?.session?.refresh_token)throw new Error('Imeshindikana kuanzisha session. Jaribu tena.');
+    const {data:sessionData,error:sessionError}=await sb.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
+    if(sessionError)throw sessionError;
+    setSession(sessionData.session);await loadMemberships(sessionData.session.user);
+  }
+  async function logout(){await sb.auth.signOut();setSession(null);setMemberships([]);setActive('dashboard');}
+  const membership=memberships.find(m=>m.id===activeMembership);
+  const scope=membership?{school_id:membership.school_id,branch_id:membership.branch_id,branch:membership.branches,display_name:session?.user?.user_metadata?.full_name||'Secretary'}:null;
+  const school=membership?.schools;
+  const currentLabel=menuGroups.flatMap(g=>g.items).find(([,key])=>key===active)?.[0]||pages[active]?.title||active;
+  if(!sb)return <div className="config-error"><h1>Mipangilio haijakamilika</h1><p>Weka VITE_SUPABASE_URL na VITE_SUPABASE_PUBLISHABLE_KEY kwenye GitHub Actions secrets.</p></div>;
+  if(!session)return <Login onLogin={login}/>;
+  if(busy)return <div className="loading-screen"><div className="loading-mark">S</div><p>Inapakia taarifa za akaunti…</p></div>;
+  if(error)return <div className="config-error"><h1>Imeshindikana kupakia ruhusa</h1><p>{error}</p><button className="primary-btn" onClick={()=>loadMemberships(session.user)}>Jaribu tena</button></div>;
+  if(!memberships.length)return <div className="config-error"><h1>Hakuna ruhusa ya Secretary</h1><p>Akaunti hii haina jukumu la Secretary kwenye shule yoyote. Wasiliana na mmiliki wa shule.</p><button className="primary-btn" onClick={logout}>Toka</button></div>;
+  return <div className="app-shell">
+    <Sidebar active={active} onNavigate={setActive} onLogout={logout} displayName={scope.display_name} schoolName={school?.name||'Shule'} mobileOpen={mobileOpen} closeMobile={()=>setMobileOpen(false)}/>
+    <div className="main-column">
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn" onClick={()=>setMobileOpen(true)} aria-label="Fungua menyu">☰</button><div><h2>{currentLabel}</h2><p>{school?.name||'Shule'} · {scope.branch?.name||'Tawi kuu'}</p></div></div><div className="topbar-right">{memberships.length>1&&<select aria-label="Chagua shule au tawi" value={activeMembership} onChange={e=>setActiveMembership(e.target.value)}>{memberships.map(m=><option key={m.id} value={m.id}>{m.schools?.name} · {m.branches?.name||'Tawi kuu'}</option>)}</select>}<span className="user-chip"><span className="avatar">{scope.display_name.slice(0,1).toUpperCase()}</span><b>{scope.display_name}</b></span></div></header>
+      <main className="main-content">
+        {active==='dashboard'?<Dashboard school={school} scope={scope} onNavigate={setActive}/>:pages[active]?<DataPage page={pages[active]} scope={scope}/>:<FeatureRoadmap active={active}/>}
+      </main>
+      <footer className="app-footer">ShuleHub Secretary Portal · Taarifa zako zinalindwa kwa ruhusa za shule na tawi</footer>
+    </div>
+  </div>;
 }
