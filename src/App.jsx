@@ -19,7 +19,7 @@ export default function App() {
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(true);
   const [loggingIn, setLoggingIn] = useState(false);
-  const [pin, setPin] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
   async function load(user) {
@@ -85,7 +85,7 @@ export default function App() {
     setError('');
     try {
       const { data, error: invokeError } = await sb.functions.invoke('secretary-pin-auth', {
-        body: { action: 'login', pin }
+        body: { action: 'login', password }
       });
       if (invokeError) throw invokeError;
       if (data?.error) throw new Error(data.error);
@@ -97,7 +97,7 @@ export default function App() {
         refresh_token: data.session.refresh_token
       });
       if (sessionError) throw sessionError;
-      setPin('');
+      setPassword('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'PIN haijathibitishwa. Jaribu tena.');
     } finally {
@@ -122,22 +122,22 @@ export default function App() {
       <section className="login-card">
         <span className="eyebrow">INGIA KWENYE AKAUNTI YAKO</span>
         <h1 className="heading">Secretary Portal</h1>
-        <p className="muted">Ingiza PIN uliyopewa na mmiliki wa shule. Huhitaji email wala akaunti ya Google.</p>
+        <p className="muted">Ingiza password uliyopewa na mmiliki wa shule. Huhitaji email wala akaunti ya Google.</p>
         <form onSubmit={login} className="pin-form">
-          <label htmlFor="secretary-pin">PIN ya kuingia</label>
+          <label htmlFor="secretary-pin">Password ya kuingia</label>
           <input id="secretary-pin" type="password" inputMode="numeric" autoComplete="current-password"
             pattern="[0-9]{8,12}" minLength={8} maxLength={12} required value={pin}
             onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
             placeholder="Ingiza PIN yako" />
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn login-btn" disabled={loggingIn || pin.length < 8}>
+          <button className="btn login-btn" disabled={loggingIn || password.length < 8}>
             {loggingIn ? 'Inathibitisha…' : 'Ingia'}
           </button>
         </form>
-        <p className="login-help">Umesahau PIN? Wasiliana na mmiliki wa shule ili akupe PIN mpya.</p>
+        <p className="login-help">Umesahau password? Wasiliana na mmiliki wa shule ili akupe password mpya.</p>
       </section>
     </main>
-    <footer className="foot">ShuleHub · Ufikiaji wa mfumo unalindwa kwa PIN</footer>
+    <footer className="foot">ShuleHub · Ufikiaji wa mfumo unalindwa kwa password</footer>
   </>;
 
   const allowed = rows.filter(m => m.role === 'secretary' || m.role === 'school_owner');
