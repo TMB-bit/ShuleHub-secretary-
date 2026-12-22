@@ -77,8 +77,8 @@ export default function App() {
 
   async function login(event) {
     event.preventDefault();
-    if (!/^\d{8,12}$/.test(pin)) {
-      setError('PIN lazima iwe na tarakimu 8 hadi 12.');
+    if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,12}$/.test(password)) {
+      setError('Password lazima iwe na herufi na namba, urefu wa herufi 8 hadi 12.');
       return;
     }
     setLoggingIn(true);
@@ -99,7 +99,7 @@ export default function App() {
       if (sessionError) throw sessionError;
       setPassword('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'PIN haijathibitishwa. Jaribu tena.');
+      setError(e instanceof Error ? e.message : 'Password haijathibitishwa. Jaribu tena.');
     } finally {
       setLoggingIn(false);
     }
@@ -124,11 +124,11 @@ export default function App() {
         <h1 className="heading">Secretary Portal</h1>
         <p className="muted">Ingiza password uliyopewa na mmiliki wa shule. Huhitaji email wala akaunti ya Google.</p>
         <form onSubmit={login} className="pin-form">
-          <label htmlFor="secretary-pin">Password ya kuingia</label>
-          <input id="secretary-pin" type="password" inputMode="numeric" autoComplete="current-password"
-            pattern="[0-9]{8,12}" minLength={8} maxLength={12} required value={pin}
-            onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
-            placeholder="Ingiza PIN yako" />
+          <label htmlFor="secretary-password">Password ya kuingia</label>
+          <input id="secretary-password" type="password" autoComplete="current-password"
+            pattern="(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,12}" minLength={8} maxLength={12} required value={password}
+            onChange={e => setPassword(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 12))}
+            placeholder="Ingiza password yako" />
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn login-btn" disabled={loggingIn || password.length < 8}>
             {loggingIn ? 'Inathibitisha…' : 'Ingia'}
