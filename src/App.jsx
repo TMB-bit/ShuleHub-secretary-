@@ -163,7 +163,7 @@ const editorFields = {
     {key:'first_name',label:'Jina la kwanza',required:true},
     {key:'middle_name',label:'Jina la kati'},
     {key:'last_name',label:'Jina la mwisho',required:true},
-    {key:'gender',label:'Jinsia',type:'select',options:[['unspecified','Haijabainishwa'],['male','Me'],['female','Ke']]},
+    {key:'gender',label:'Jinsia',type:'select',options:[['unspecified','Haijabainishwa'],['male','Me'],['female','Ke'],['other','Nyingine']]},
     {key:'date_of_birth',label:'Tarehe ya kuzaliwa',type:'date'},
     {key:'guardian_name',label:'Jina la mzazi/mlezi'},
     {key:'guardian_phone',label:'Simu ya mzazi/mlezi'},
@@ -175,7 +175,7 @@ const editorFields = {
     {key:'employee_number',label:'Namba ya ajira'},
     {key:'phone',label:'Namba ya simu'},
     {key:'email',label:'Barua pepe',type:'email'},
-    {key:'status',label:'Hali',type:'select',options:[['active','Anafanya kazi'],['inactive','Hajasimamishwa']]}
+    {key:'status',label:'Hali',type:'select',options:[['active','Anafanya kazi'],['inactive','Hafanyi kazi kwa sasa']]}
   ],
   classes: [
     {key:'name',label:'Jina la darasa/ kidato',required:true},
@@ -242,7 +242,7 @@ function DataPage({ page, scope }) {
   },[page.table,scope.school_id,scope.branch_id]);
 
   const filtered=useMemo(()=>rows.filter(row=>page.columns.some(([key])=>formatValue(row[key]).toLowerCase().includes(search.toLowerCase()))),[rows,search,page.columns]);
-  function openCreate(){setEditing(null);setForm(fields?.reduce((acc,field)=>({...acc,[field.key]:field.type==='checkbox'?false:(field.key==='gender'?'unspecified':field.key==='status'?'active':field.key==='stream'?'general':field.key==='subject_kind'?'subject':field.key==='is_offered'?true:'' )}),{})||{});setFormBranch(scope.branch_id||branches[0]?.id||'');}
+  function openCreate(){setEditing(null);setForm(fields?.reduce((acc,field)=>({...acc,[field.key]:field.key==='is_offered'?true:field.type==='checkbox'?false:(field.key==='gender'?'unspecified':field.key==='status'?'active':field.key==='stream'?'general':field.key==='subject_kind'?'subject':field.key==='is_offered'?true:'' )}),{})||{});setFormBranch(scope.branch_id||branches[0]?.id||'');}
   function openEdit(row){setEditing(row);setForm(fields?.reduce((acc,field)=>({...acc,[field.key]:row[field.key]??(field.type==='checkbox'?false:'')}),{})||{});setFormBranch(row.branch_id||scope.branch_id||branches[0]?.id||'');}
   async function save(event){
     event.preventDefault();if(!fields)return;
