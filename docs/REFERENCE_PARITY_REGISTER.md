@@ -141,3 +141,33 @@ Archived migrations are historical evidence only and must not be applied automat
 ## Acceptance rule
 
 The project is not complete until every active reference page, navigation entry, feature workflow, and required backend behavior has a matching ShuleHub implementation and a recorded verification result. A build passing alone is not feature parity.
+
+
+## Implementation status (updated 2026-12-22)
+
+This status is based on code committed to `feat/secretary-reference-parity`; it is not a production-release claim.
+
+| Reference area | Current status | Evidence / remaining work |
+|---|---|---|
+| Reference inventory and acceptance register | Implemented | This document. |
+| Responsive portal shell and grouped navigation | Implemented in branch | `src/App.jsx`, `src/style.css`; visual comparison still required. |
+| Password-only ShuleHub authentication | Preserved | Existing `secretary-pin-auth` flow retained. |
+| School/branch membership context | Implemented in branch | Active memberships loaded; selector shown when multiple assignments exist. |
+| Dashboard | First migration slice implemented | Live counts and recent student list use ShuleHub's school/branch-scoped tables. |
+| Students | List + create/edit slice | History, progression, bulk import, advanced filters and end-to-end role tests remain. |
+| Teachers/profiles | List + create/edit slice | Account linking, complete profile workflows and performance views remain. |
+| Classes | List + create/edit slice | Academic-year and level-specific workflows remain. |
+| Subjects | List + create/edit slice | Curriculum catalogue selection and complete assignment flows remain. |
+| Exams | List + create/edit slice | Full reference exam setup and upload progress workflow remain. |
+| Results | Scoped list only | Import, validation, request allocation, publishing, detail views and report logic remain. |
+| Timetable | Scoped list only | Builder, activity slots, streams, draft autosave, Excel import/export and publish remain. |
+| Attendance | Scoped list only | Attendance marking and class/student workflows remain. |
+| Teacher-subject assignments | Scoped list only | Full assignment workflow remains. |
+| Announcements, events, library, visitor messages, staff communication | Not migrated | ShuleHub currently has no equivalent public tables in the inspected schema; reconcile required schema and backend first. |
+| Exam centres, analytics, teacher performance, reports | Not migrated | Requires feature/data-contract mapping and parity implementation. |
+| Backup/storage | Not migrated | Requires storage bucket and safe export review. |
+| Peramiho Assistance | Not migrated | Requires approval/audit backend and security review. |
+| Payments | Not migrated | Must map to ShuleHub central billing; legacy subscription gates are excluded. |
+| Reference Edge Functions and SQL migrations | Not migrated | Individual contract and schema reconciliation required; no reference migrations were blindly applied. |
+| Production deployment and live smoke tests | Pending | Draft PR build only; no production merge/deploy is claimed. |
+
