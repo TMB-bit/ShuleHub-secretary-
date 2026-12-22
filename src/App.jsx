@@ -77,8 +77,8 @@ export default function App() {
 
   async function login(event) {
     event.preventDefault();
-    if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,12}$/.test(password)) {
-      setError('Password lazima iwe na herufi na namba, urefu wa herufi 8 hadi 12.');
+    if (!(/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,12}$/.test(password) || /^\d{8,12}$/.test(password))) {
+      setError('Tumia password yenye herufi na namba (8–12), au PIN ya zamani yenye tarakimu 8–12.');
       return;
     }
     setLoggingIn(true);
@@ -126,7 +126,7 @@ export default function App() {
         <form onSubmit={login} className="pin-form">
           <label htmlFor="secretary-password">Password ya kuingia</label>
           <input id="secretary-password" type="password" autoComplete="current-password"
-            pattern="(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,12}" minLength={8} maxLength={12} required value={password}
+            pattern="[A-Za-z0-9]{8,12}" minLength={8} maxLength={12} required value={password}
             onChange={e => setPassword(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 12))}
             placeholder="Ingiza password yako" />
           {error && <p className="error" role="alert">{error}</p>}
