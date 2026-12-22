@@ -157,11 +157,69 @@ function Dashboard({ school, scope, onNavigate }) {
   </div>;
 }
 
+const editorFields = {
+  students: [
+    {key:'student_number',label:'Namba ya mwanafunzi',required:true},
+    {key:'first_name',label:'Jina la kwanza',required:true},
+    {key:'middle_name',label:'Jina la kati'},
+    {key:'last_name',label:'Jina la mwisho',required:true},
+    {key:'gender',label:'Jinsia',type:'select',options:[['unspecified','Haijabainishwa'],['male','Me'],['female','Ke']]},
+    {key:'date_of_birth',label:'Tarehe ya kuzaliwa',type:'date'},
+    {key:'guardian_name',label:'Jina la mzazi/mlezi'},
+    {key:'guardian_phone',label:'Simu ya mzazi/mlezi'},
+    {key:'status',label:'Hali',type:'select',options:[['active','Anaendelea'],['inactive','Hajasajiliwa kwa sasa']]}
+  ],
+  teachers: [
+    {key:'first_name',label:'Jina la kwanza',required:true},
+    {key:'last_name',label:'Jina la mwisho',required:true},
+    {key:'employee_number',label:'Namba ya ajira'},
+    {key:'phone',label:'Namba ya simu'},
+    {key:'email',label:'Barua pepe',type:'email'},
+    {key:'status',label:'Hali',type:'select',options:[['active','Anafanya kazi'],['inactive','Hajasimamishwa']]}
+  ],
+  classes: [
+    {key:'name',label:'Jina la darasa/ kidato',required:true},
+    {key:'level',label:'Ngazi ya elimu',type:'select',required:true,options:[['primary','Msingi'],['secondary','Sekondari'],['advanced','Advanced']]},
+  ],
+  subjects: [
+    {key:'name',label:'Jina la somo',required:true},
+    {key:'level',label:'Ngazi ya elimu',type:'select',required:true,options:[['primary','Msingi'],['secondary','Sekondari'],['advanced','Advanced']]},
+    {key:'code',label:'Msimbo wa somo'},
+    {key:'stream',label:'Mkondo',type:'select',options:[['general','General'],['vocational','Vocational']]},
+    {key:'subject_kind',label:'Aina ya somo',type:'select',options:[['subject','Somo'],['learning_area','Learning area'],['vocational_field','Vocational field']]},
+    {key:'learning_area',label:'Learning area'},
+    {key:'is_compulsory',label:'Somo la lazima',type:'checkbox'},
+    {key:'is_offered',label:'Somo linafundishwa',type:'checkbox'}
+  ],
+  exams: [
+    {key:'name',label:'Jina la mtihani',required:true},
+    {key:'level',label:'Ngazi ya elimu',type:'select',required:true,options:[['primary','Msingi'],['secondary','Sekondari'],['advanced','Advanced']]},
+    {key:'term_name',label:'Muhula'},
+    {key:'starts_on',label:'Tarehe ya kuanza',type:'date'}
+  ]
+};
+
 function DataPage({ page, scope }) {
   const [rows,setRows]=useState([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [search,setSearch]=useState('');
+  const [editing,setEditing]=useState(null);
+  const [form,setForm]=useState({});
+  const [saving,setSaving]=useState(false);
+  const [branches,setBranches]=useState([]);
+  const [formBranch,setFormBranch]=useState(scope.branch_id||'');
+  const fields=editorFields[page.table]||null;
+
+  async function loadRows(){
+    setLoading(true);setError('');
+    let q=sb.from(page.table).select('*').eq('school_id',scope.school_id).limit(250);
+    if(scope.branch_id) q=q.eq('branch_id',scope.branch_id);
+    const result=await q;
+    if(result.error){setError(result.error.message);setRows([]);}
+    else setRows(result.data||[]);
+    setLoading(false);
+  }
   useEffect(()=>{
     let live=true;
     async function load(){
@@ -175,16 +233,52 @@ function DataPage({ page, scope }) {
       setLoading(false);
     }
     load().catch(e=>{if(live){setError(e.message||'Imeshindikana kupakia taarifa');setLoading(false);}});
+    if(!scope.branch_id){
+      sb.from('branches').select('id,name,is_headquarters').eq('school_id',scope.school_id).order('is_headquarters',{ascending:false}).then(({data})=>{
+        if(live){setBranches(data||[]);if(data?.length)setFormBranch(data[0].id);}
+      });
+    }
     return()=>{live=false;};
   },[page.table,scope.school_id,scope.branch_id]);
+
   const filtered=useMemo(()=>rows.filter(row=>page.columns.some(([key])=>formatValue(row[key]).toLowerCase().includes(search.toLowerCase()))),[rows,search,page.columns]);
+  function openCreate(){setEditing(null);setForm(fields?.reduce((acc,field)=>({...acc,[field.key]:field.type==='checkbox'?false:(field.key==='gender'?'unspecified':field.key==='status'?'active':field.key==='stream'?'general':field.key==='subject_kind'?'subject':field.key==='is_offered'?true:'' )}),{})||{});setFormBranch(scope.branch_id||branches[0]?.id||'');}
+  function openEdit(row){setEditing(row);setForm(fields?.reduce((acc,field)=>({...acc,[field.key]:row[field.key]??(field.type==='checkbox'?false:'')}),{})||{});setFormBranch(row.branch_id||scope.branch_id||branches[0]?.id||'');}
+  async function save(event){
+    event.preventDefault();if(!fields)return;
+    if(!scope.branch_id&&!formBranch){setError('Chagua tawi kabla ya kuhifadhi rekodi.');return;}
+    setSaving(true);setError('');
+    const payload={...form,school_id:scope.school_id,branch_id:scope.branch_id||formBranch};
+    for(const field of fields){if(payload[field.key]==='')payload[field.key]=null;}
+    const result=editing
+      ? await sb.from(page.table).update(payload).eq('id',editing.id).eq('school_id',scope.school_id).select('*').single()
+      : await sb.from(page.table).insert(payload).select('*').single();
+    if(result.error){setError(result.error.message);setSaving(false);return;}
+    if(editing)setRows(current=>current.map(row=>row.id===editing.id?result.data:row));
+    else setRows(current=>[result.data,...current]);
+    setEditing(null);setForm({});setSaving(false);
+  }
   return <div className="page-stack">
     <div className="page-intro"><div><p className="eyebrow">USIMAMIZI WA SHULE</p><h1>{page.title}</h1><p>{page.description}</p></div><span className="record-count">{loading?'…':rows.length} rekodi</span></div>
     <section className="content-card">
-      <div className="table-toolbar"><div><h2>Orodha ya taarifa</h2><p>Data inachujwa kwa shule na tawi ulilopangiwa.</p></div><input className="search-input" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tafuta kwenye orodha…"/></div>
-      {error&&<div className="notice warning">Imeshindikana kupakia taarifa: {error}</div>}
-      {loading?<div className="empty-state">Inapakia taarifa…</div>:filtered.length?<div className="table-scroll"><table><thead><tr>{page.columns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{filtered.map((row,index)=><tr key={row.id||index}>{page.columns.map(([key])=><td key={key}>{formatValue(row[key])}</td>)}</tr>)}</tbody></table></div>:<div className="empty-state">{rows.length?'Hakuna rekodi inayolingana na utafutaji.':'Hakuna taarifa zilizopo kwenye sehemu hii kwa sasa.'}</div>}
+      <div className="table-toolbar"><div><h2>Orodha ya taarifa</h2><p>Data inachujwa kwa shule na tawi ulilopangiwa.</p></div><div className="table-actions"><input className="search-input" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tafuta kwenye orodha…"/>{fields&&<button className="primary-btn" onClick={openCreate}>＋ Ongeza mpya</button>}</div></div>
+      {error&&<div className="notice warning">{error}</div>}
+      {loading?<div className="empty-state">Inapakia taarifa…</div>:filtered.length?<div className="table-scroll"><table><thead><tr>{page.columns.map(([key,label])=><th key={key}>{label}</th>)}{fields&&<th>Vitendo</th>}</tr></thead><tbody>{filtered.map((row,index)=><tr key={row.id||index}>{page.columns.map(([key])=><td key={key}>{formatValue(row[key])}</td>)}{fields&&<td><button className="row-action" onClick={()=>openEdit(row)}>Hariri</button></td>}</tr>)}</tbody></table></div>:<div className="empty-state">{rows.length?'Hakuna rekodi inayolingana na utafutaji.':'Hakuna taarifa zilizopo kwenye sehemu hii kwa sasa.'}</div>}
     </section>
+    {fields&&editing!==undefined&&form&&Object.keys(form).length>0&&(
+      <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setEditing(null);setForm({});}}}>
+        <section className="editor-modal" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+          <div className="modal-heading"><div><p className="eyebrow">TAARIFA ZA SHULE</p><h2 id="editor-title">{editing?'Hariri taarifa':'Ongeza taarifa mpya'}</h2></div><button className="modal-close" onClick={()=>{setEditing(null);setForm({});}} aria-label="Funga">×</button></div>
+          <form onSubmit={save} className="editor-form">
+            {!scope.branch_id&&<label className="form-field"><span>Tawi</span><select required value={formBranch} onChange={e=>setFormBranch(e.target.value)}>{branches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>}
+            <div className="editor-grid">{fields.map(field=><label className={'form-field '+(field.type==='checkbox'?'check-field':'')} key={field.key}>
+              {field.type==='checkbox'?<><input type="checkbox" checked={!!form[field.key]} onChange={e=>setForm(v=>({...v,[field.key]:e.target.checked}))}/><span>{field.label}</span></>:<><span>{field.label}{field.required?' *':''}</span>{field.type==='select'?<select required={field.required} value={form[field.key]??''} onChange={e=>setForm(v=>({...v,[field.key]:e.target.value}))}>{field.options.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>:<input type={field.type||'text'} required={field.required} value={form[field.key]??''} onChange={e=>setForm(v=>({...v,[field.key]:e.target.value}))}/>}</>}
+            </label>)}</div>
+            <div className="modal-footer"><button type="button" className="secondary-btn" onClick={()=>{setEditing(null);setForm({});}}>Ghairi</button><button className="primary-btn" disabled={saving}>{saving?'Inahifadhi…':editing?'Hifadhi mabadiliko':'Hifadhi taarifa'}</button></div>
+          </form>
+        </section>
+      </div>
+    )}
   </div>;
 }
 
