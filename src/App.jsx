@@ -362,6 +362,30 @@ function FeatureRoadmap({ active }) {
   return <div className="page-stack"><div className="page-intro"><div><p className="eyebrow">MODULI YA SECRETARY PORTAL</p><h1>{title}</h1><p>{description}</p></div></div><section className="content-card migration-card"><div className="migration-icon"><Icon name="book"/></div><h2>Uhamishaji wa moduli hii unaendelea</h2><p>Sehemu hii imeorodheshwa kwenye mpango wa kulinganisha na mfumo wa reference. Sijaweka fomu za majaribio au vitufe visivyofanya kazi; moduli itaunganishwa baada ya kukamilisha ukaguzi wa data, ruhusa na workflows zake.</p><div className="migration-meta"><span>Chanzo: mwiseco-secretary</span><span>Inahitaji uunganishaji wa backend na uthibitishaji</span></div></section></div>;
 }
 
+
+function WelcomeScreen({ schoolName, schoolLogo, displayName, onContinue }) {
+  return <main className="welcome-screen">
+    <section className="welcome-card" aria-labelledby="welcome-title">
+      <SchoolBrand schoolName={schoolName} schoolLogo={schoolLogo} className="welcome-school-brand"/>
+      <div className="welcome-divider"/>
+      <div className="welcome-copy">
+        <p className="welcome-eyebrow">SHULEHUB · SECRETARY PORTAL</p>
+        <h1 id="welcome-title">Karibu tena! <span aria-hidden="true">👋</span></h1>
+        <p>Tunafurahi kukuona kwenye mfumo wa usimamizi wa shule yako.</p>
+      </div>
+      <div className="welcome-account">
+        <span>UMEINGIA KAMA</span>
+        <b>{displayName || 'Secretary'} · Secretary wa {schoolName || 'Shule'}</b>
+      </div>
+      <div className="welcome-status"><span aria-hidden="true">✓</span> Umeingia kikamilifu</div>
+      <button type="button" className="welcome-continue" onClick={onContinue}>
+        Endelea <span aria-hidden="true">→</span>
+      </button>
+    </section>
+    <p className="welcome-footer">ShuleHub · Mfumo wa Usimamizi wa Shule</p>
+  </main>;
+}
+
 export default function App() {
   const [session,setSession]=useState(null);
   const [memberships,setMemberships]=useState([]);
@@ -370,6 +394,7 @@ export default function App() {
   const [error,setError]=useState('');
   const [active,setActive]=useState('dashboard');
   const [mobileOpen,setMobileOpen]=useState(false);
+  const [showWelcome,setShowWelcome]=useState(false);
 
   async function loadMemberships(user) {
     setBusy(true);setError('');
@@ -396,9 +421,9 @@ export default function App() {
     if(!data?.session?.access_token||!data?.session?.refresh_token)throw new Error('Imeshindikana kuanzisha session. Jaribu tena.');
     const {data:sessionData,error:sessionError}=await sb.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
     if(sessionError)throw sessionError;
-    setSession(sessionData.session);await loadMemberships(sessionData.session.user);
+    setSession(sessionData.session);await loadMemberships(sessionData.session.user);setShowWelcome(true);
   }
-  async function logout(){await sb.auth.signOut();setSession(null);setMemberships([]);setActive('dashboard');}
+  async function logout(){await sb.auth.signOut();setSession(null);setMemberships([]);setActive('dashboard');setShowWelcome(false);}
   const membership=memberships.find(m=>m.id===activeMembership);
   const scope=membership?{school_id:membership.school_id,branch_id:membership.branch_id,branch:membership.branches,display_name:session?.user?.user_metadata?.full_name||'Secretary'}:null;
   const school=membership?.schools;
@@ -419,6 +444,7 @@ export default function App() {
   if(busy)return <div className="loading-screen"><div className="loading-mark">S</div><p>Inapakia taarifa za akaunti…</p></div>;
   if(error)return <div className="config-error"><h1>Imeshindikana kupakia ruhusa</h1><p>{error}</p><button className="primary-btn" onClick={()=>loadMemberships(session.user)}>Jaribu tena</button></div>;
   if(!memberships.length)return <div className="config-error"><h1>Hakuna ruhusa ya Secretary</h1><p>Akaunti hii haina jukumu la Secretary kwenye shule yoyote. Wasiliana na mmiliki wa shule.</p><button className="primary-btn" onClick={logout}>Toka</button></div>;
+  if(showWelcome)return <WelcomeScreen schoolName={school?.name||'Shule'} schoolLogo={schoolLogo} displayName={scope.display_name} onContinue={()=>setShowWelcome(false)}/>;
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={setActive} onLogout={logout} displayName={scope.display_name} schoolName={school?.name||'Shule'} schoolLogo={schoolLogo} avatarUrl={avatarUrl} mobileOpen={mobileOpen} closeMobile={()=>setMobileOpen(false)}/>
     <div className="main-column">
