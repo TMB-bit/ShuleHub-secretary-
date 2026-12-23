@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
+import StudentsDashboard from './StudentsDashboard.jsx';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -460,7 +461,7 @@ export default function App() {
         </div>
       </header>
       <main className="main-content">
-        {active==='dashboard'?<Dashboard school={school} scope={scope} onNavigate={setActive}/>:pages[active]?<DataPage page={pages[active]} scope={scope}/>:<FeatureRoadmap active={active}/>}
+        {active==='dashboard'?<Dashboard school={school} scope={scope} onNavigate={setActive}/>:active==='students'?<StudentsDashboard db={sb} scope={scope}/>:pages[active]?<DataPage page={pages[active]} scope={scope}/>:<FeatureRoadmap active={active}/>}
       </main>
       <footer className="app-footer">ShuleHub Secretary Portal · Taarifa zako zinalindwa kwa ruhusa za shule na tawi</footer>
     </div>
