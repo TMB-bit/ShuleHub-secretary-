@@ -62,35 +62,60 @@ function Login({ onLogin }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+
   async function submit(event) {
     event.preventDefault();
-    if (!(/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,12}$/.test(password) || /^\d{8,12}$/.test(password))) {
-      setError('Tumia password yenye herufi na namba (8–12), au PIN ya zamani yenye tarakimu 8–12.');
+    if (!(/^(?=.*[A-Za-z])(?=.*\\d)[A-Za-z\\d]{8,12}$/.test(password) || /^\\d{8,12}$/.test(password))) {
+      setError('Tumia nenosiri lenye herufi na namba (8–12), au PIN ya zamani yenye tarakimu 8–12.');
       return;
     }
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try { await onLogin(password); }
     catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuingia. Jaribu tena.'); }
     finally { setBusy(false); }
   }
+
   return <div className="login-screen">
-    <header className="login-top"><div className="brand-mark">S</div><div><b>Shule<span>Hub</span></b><small>SECRETARY PORTAL</small></div></header>
+    <header className="login-top">
+      <div className="brand-mark">S</div>
+      <div><b>Shule<span>Hub</span></b></div>
+    </header>
     <section className="login-card">
-      <div className="login-symbol"><Icon name="users"/></div>
-      <p className="eyebrow">KARIBU TENA</p><h1>Ingia kwenye mfumo</h1>
-      <p className="muted">Tumia password uliyopewa na mmiliki wa shule. Huhitaji email wala akaunti ya Google.</p>
+      <h1>Karibu tena</h1>
+      <p className="login-subtitle">Secretary Login</p>
       <form onSubmit={submit}>
-        <label htmlFor="secretary-password">Password ya kuingia</label>
-        <input id="secretary-password" type="password" autoComplete="current-password" minLength={8} maxLength={12} required value={password} onChange={e=>setPassword(e.target.value.replace(/[^A-Za-z0-9]/g,'').slice(0,12))} placeholder="Ingiza password yako"/>
+        <label htmlFor="secretary-password">Nenosiri</label>
+        <div className="login-password-wrap">
+          <input
+            id="secretary-password"
+            className="login-password-input"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            minLength={8}
+            maxLength={12}
+            required
+            value={password}
+            onChange={e => setPassword(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 12))}
+            placeholder="Ingiza nenosiri"
+          />
+          <button className="login-eye" type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Ficha nenosiri' : 'Onyesha nenosiri'}>
+            {showPassword ? 'Ficha' : 'Onyesha'}
+          </button>
+        </div>
+        <div className="login-forgot-row">
+          <button className="login-forgot" type="button" onClick={() => setShowHelp(v => !v)}>Umesahau nenosiri?</button>
+        </div>
+        {showHelp && <p className="login-help-note">Wasiliana na mmiliki wa shule.</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary-btn full" disabled={busy || password.length<8}>{busy?'Inathibitisha…':'Ingia kwenye portal'}</button>
+        <button className="primary-btn full login-submit" disabled={busy || password.length < 8}>{busy ? 'Inathibitisha…' : 'Ingia'}</button>
       </form>
-      <p className="login-help">Umesahau password? Wasiliana na mmiliki wa shule akupe password mpya.</p>
     </section>
-    <footer className="login-footer">ShuleHub · Mfumo salama wa usimamizi wa shule</footer>
+    <footer className="login-footer">ShuleHub</footer>
   </div>;
 }
-
 function Sidebar({ active, onNavigate, onLogout, displayName, schoolName, mobileOpen, closeMobile }) {
   const [expanded, setExpanded] = useState({'Menyu Kuu':true,'Walimu na Uingizaji wa Matokeo':true,'Usimamizi':true});
   const content = <div className="sidebar-inner">
