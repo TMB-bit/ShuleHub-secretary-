@@ -78,7 +78,6 @@ export default function StudentsDashboard({ db, scope }) {
 
         let classQuery = db.from('classes').select('id,name,level,academic_year_id').eq('school_id', scope.school_id);
         if (scope.branch_id) classQuery = classQuery.eq('branch_id', scope.branch_id);
-        if (currentYear?.id) classQuery = classQuery.eq('academic_year_id', currentYear.id);
         const classResult = await classQuery.order('name');
         if (classResult.error) throw classResult.error;
 
