@@ -137,9 +137,19 @@ export default function StudentsDashboard({ db, scope }) {
 
   const combinationCards = useMemo(() => {
     if (level !== 'advanced') return [];
-    return activeClasses.map(classItem => {
-      const ids = new Set(activeEnrollments.filter(item => item.class_id === classItem.id).map(item => item.student_id));
-      return { label: classItem.name, count: students.filter(student => ids.has(student.id)).length, students: students.filter(student => ids.has(student.id)) };
+    const grouped = new Map();
+    activeClasses.forEach(classItem => {
+      const label = String(classItem.name || '').trim()
+        .replace(/^(?:FORM\\s*|KIDATO(?:\\s+CHA)?\\s*)?(?:V|VI)\\s*[-:–]?\\s*/i, '')
+        .replace(/\\s*[-:–]?\\s*(?:FORM\\s*|KIDATO(?:\\s+CHA)?\\s*)(?:V|VI)$/i, '')
+        .trim();
+      if (!label) return;
+      if (!grouped.has(label)) grouped.set(label, new Set());
+      activeEnrollments.filter(item => item.class_id === classItem.id).forEach(item => grouped.get(label).add(item.student_id));
+    });
+    return [...grouped.entries()].map(([label, ids]) => {
+      const list = students.filter(student => ids.has(student.id));
+      return { label, count: list.length, students: list };
     }).filter(item => item.count > 0);
   }, [level, activeClasses, activeEnrollments, students]);
 
@@ -169,7 +179,7 @@ export default function StudentsDashboard({ db, scope }) {
         <StatCard label="Jumla ya wanafunzi" value={displayedStudents.length} tone="total" icon="♧" onClick={() => openList('Wanafunzi wote', displayedStudents)}/>
         <StatCard label="Wavulana" value={male.length} tone="boys" icon="♂" onClick={() => openList('Wavulana', male)}/>
         <StatCard label="Wasichana" value={female.length} tone="girls" icon="♀" onClick={() => openList('Wasichana', female)}/>
-        <StatCard label={level === 'primary' ? 'Madarasa' : level === 'advanced' ? 'Combinations' : 'Vidato'} value={level === 'primary' ? 6 : level === 'secondary' ? 4 : combinationCards.length} tone="groups" icon="▦" hint="Muhtasari wa makundi"/>
+        <StatCard label={level === 'primary' ? 'Madarasa' : level === 'advanced' ? 'Combinations' : 'Vidato'} value={level === 'primary' ? 6 : level === 'secondary' ? 4 : combinationCards.length} tone="groups" icon="▦" hint="Bonyeza kuona wanafunzi" onClick={() => openList('Wanafunzi wote', displayedStudents)}/>
       </section>
 
       {level === 'advanced' ? <>
