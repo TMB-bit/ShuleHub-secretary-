@@ -102,3 +102,15 @@ tbody tr:hover td{background:#f4f9ff}
   .section-head{align-items:flex-start}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.table-sort{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:0;color:inherit;font:inherit;font-weight:800;text-transform:inherit;letter-spacing:inherit;cursor:pointer}
+.table-sort:hover{color:#176bc0}
+.table-sort span{color:#8ba2ba;font-size:12px}
+.table-pagination{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 2px 2px;color:#788ba1;font-size:10px}
+.pagination-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pagination-actions label{display:flex;align-items:center;gap:6px}
+.pagination-actions select{border:1px solid #dce5ef;border-radius:8px;background:#fff;padding:6px 8px;color:#41566e;font-size:10px}
+.page-btn{border:1px solid #dce5ef;border-radius:8px;background:#fff;color:#45617d;padding:7px 10px;font-size:10px;font-weight:700}
+.page-btn:disabled{opacity:.4;cursor:not-allowed}
+.page-number{min-width:38px;text-align:center;color:#435b76;font-weight:800}
+@media(max-width:600px){.table-pagination{align-items:flex-start;flex-direction:column}.pagination-actions{width:100%;justify-content:space-between}}
