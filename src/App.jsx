@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import StudentsDashboard from './StudentsDashboard.jsx';
+import IntroScreen from './components/Intro/IntroScreen.jsx';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -364,28 +365,6 @@ function FeatureRoadmap({ active }) {
 }
 
 
-function WelcomeScreen({ schoolName, schoolLogo, displayName, onContinue }) {
-  return <main className="welcome-screen">
-    <section className="welcome-card" aria-labelledby="welcome-title">
-      <SchoolBrand schoolName={schoolName} schoolLogo={schoolLogo} className="welcome-school-brand"/>
-      <div className="welcome-divider"/>
-      <div className="welcome-copy">
-        <p className="welcome-eyebrow">SHULEHUB · SECRETARY PORTAL</p>
-        <h1 id="welcome-title">Karibu tena! <span aria-hidden="true">👋</span></h1>
-        <p>Tunafurahi kukuona kwenye mfumo wa usimamizi wa shule yako.</p>
-      </div>
-      <div className="welcome-account">
-        <span>UMEINGIA KAMA</span>
-        <b>{displayName || 'Secretary'} · Secretary wa {schoolName || 'Shule'}</b>
-      </div>
-      <div className="welcome-status"><span aria-hidden="true">✓</span> Umeingia kikamilifu</div>
-      <button type="button" className="welcome-continue" onClick={onContinue}>
-        Endelea <span aria-hidden="true">→</span>
-      </button>
-    </section>
-    <p className="welcome-footer">ShuleHub · Mfumo wa Usimamizi wa Shule</p>
-  </main>;
-}
 
 export default function App() {
   const [session,setSession]=useState(null);
@@ -445,7 +424,7 @@ export default function App() {
   if(busy)return <div className="loading-screen"><div className="loading-mark">S</div><p>Inapakia taarifa za akaunti…</p></div>;
   if(error)return <div className="config-error"><h1>Imeshindikana kupakia ruhusa</h1><p>{error}</p><button className="primary-btn" onClick={()=>loadMemberships(session.user)}>Jaribu tena</button></div>;
   if(!memberships.length)return <div className="config-error"><h1>Hakuna ruhusa ya Secretary</h1><p>Akaunti hii haina jukumu la Secretary kwenye shule yoyote. Wasiliana na mmiliki wa shule.</p><button className="primary-btn" onClick={logout}>Toka</button></div>;
-  if(showWelcome)return <WelcomeScreen schoolName={school?.name||'Shule'} schoolLogo={schoolLogo} displayName={scope.display_name} onContinue={()=>setShowWelcome(false)}/>;
+  if(showWelcome)return <IntroScreen onComplete={()=>setShowWelcome(false)}/>;
   return <div className="app-shell">
     <Sidebar active={active} onNavigate={setActive} onLogout={logout} displayName={scope.display_name} schoolName={school?.name||'Shule'} schoolLogo={schoolLogo} avatarUrl={avatarUrl} mobileOpen={mobileOpen} closeMobile={()=>setMobileOpen(false)}/>
     <div className="main-column">
