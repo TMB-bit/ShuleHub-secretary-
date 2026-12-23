@@ -8,20 +8,11 @@ const sb = url && key ? createClient(url, key) : null;
 
 const menuGroups = [
   { label: 'Menyu Kuu', items: [
-    ['Dashibodi', 'dashboard'], ['Peramiho Assistance', 'peramiho-assistance'],
-    ['Matangazo', 'announcements'], ['Matukio', 'events'], ['Maktaba', 'library'],
-    ['Ujumbe wa Wageni', 'messages'], ['Mawasiliano ya Walimu', 'staff-communication']
+    ['Dashibodi', 'dashboard'], ['Wanafunzi', 'students'],
+    ['Walimu', 'profiles'], ['Madarasa', 'classes']
   ]},
-  { label: 'Walimu na Uingizaji wa Matokeo', items: [
-    ['Simamia Walimu', 'profiles'], ['Panga Walimu na Vidato', 'teacher-assignments'],
-    ['Ratiba za Masomo', 'timetable'], ['Tuma Maombi ya Matokeo', 'results-requests'],
-    ['Maendeleo ya Upakiaji wa Matokeo', 'examinations'], ['Teacher Performance', 'teacher-performance']
-  ]},
-  { label: 'Usimamizi', items: [
-    ['Malipo', 'payments'], ['Matokeo', 'results'], ['Vituo vya Mitihani', 'exam-centres'],
-    ['Academic Analytics', 'academic-analytics'], ['Ripoti', 'reports'], ['Wanafunzi', 'students'],
-    ['Madarasa', 'classes'], ['Masomo', 'subjects'], ['Mahudhurio', 'attendance'],
-    ['Mipangilio', 'settings'], ['Backup na Storage', 'backup']
+  { label: 'Mitihani na Matokeo', items: [
+    ['Mitihani', 'examinations'], ['Matokeo', 'results'], ['Ripoti', 'reports']
   ]}
 ];
 
@@ -53,7 +44,10 @@ function Icon({ name }) {
     book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5zM4 16h16',
     message: 'M4 5h16v11H9l-5 4z',
     settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 12l-2-1 2-4 2 1 2-2-1-2 4-2 1 2h3l1-2 4 2-1 2 2 2 2-1 2 4-2 1v3l2 1-2 4-2-1-2 2 1 2-4 2-1-2h-3l-1 2-4-2 1-2-2-2-2 1-2-4 2-1z',
-    logout: 'M10 17l5-5-5-5m5 5H3m10-9h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6'
+    logout: 'M10 17l5-5-5-5m5 5H3m10-9h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6',
+    user: 'M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10',
+    school: 'M3 10 12 4l9 6M5 9v11h14V9M9 20v-6h6',
+    file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'
   };
   return <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] || paths.book}/></svg>;
 }
@@ -116,28 +110,56 @@ function Login({ onLogin }) {
     <footer className="login-footer">ShuleHub</footer>
   </div>;
 }
-function Sidebar({ active, onNavigate, onLogout, displayName, schoolName, mobileOpen, closeMobile }) {
-  const [expanded, setExpanded] = useState({'Menyu Kuu':true,'Walimu na Uingizaji wa Matokeo':true,'Usimamizi':true});
+function SchoolBrand({ schoolName, schoolLogo, className = '' }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  return <div className={'school-brand ' + className}>
+    {schoolLogo && !imageFailed
+      ? <img className="school-brand-logo" src={schoolLogo} alt={'Nembo ya ' + (schoolName || 'shule')} onError={() => setImageFailed(true)}/>
+      : <div className="brand-mark" aria-label="ShuleHub">S</div>}
+    <div className="school-brand-copy"><b>{schoolName || 'Shule'}</b><small>SECRETARY PORTAL</small></div>
+  </div>;
+}
+
+function UserAvatar({ name, imageUrl, className = '' }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  if (imageUrl && !imageFailed) return <img className={'user-avatar ' + className} src={imageUrl} alt={'Picha ya ' + (name || 'Secretary')} onError={() => setImageFailed(true)}/>;
+  return <span className={'user-avatar avatar-fallback ' + className}>{(name || 'S').trim().slice(0,1).toUpperCase()}</span>;
+}
+
+function Sidebar({ active, onNavigate, onLogout, displayName, schoolName, schoolLogo, avatarUrl, mobileOpen, closeMobile }) {
+  const [expanded, setExpanded] = useState({'Menyu Kuu':true,'Mitihani na Matokeo':true});
   const content = <div className="sidebar-inner">
-    <div className="sidebar-brand"><div className="brand-mark">S</div><div><b>Shule<span>Hub</span></b><small>SECRETARY PORTAL</small></div></div>
+    <SchoolBrand schoolName={schoolName} schoolLogo={schoolLogo} className="sidebar-brand"/>
     <nav className="side-nav" aria-label="Menyu ya mfumo">
       {menuGroups.map(group=><section className="nav-group" key={group.label}>
         <button className="group-toggle" aria-expanded={!!expanded[group.label]} onClick={()=>setExpanded(v=>({...v,[group.label]:!v[group.label]}))}>{group.label}<span>{expanded[group.label]?'⌄':'›'}</span></button>
         {expanded[group.label] && group.items.map(([label,key])=><button key={key} className={'nav-link '+(active===key?'active':'')} onClick={()=>{onNavigate(key);closeMobile();}}>
-          <Icon name={key==='dashboard'?'dashboard':key.includes('result')||key==='examinations'?'chart':key.includes('event')||key==='timetable'?'calendar':key.includes('message')||key.includes('assistance')?'message':key==='settings'||key==='backup'?'settings':key==='library'?'book':'users'}/>
+          <Icon name={key==='dashboard'?'dashboard':key==='students'||key==='profiles'?'users':key==='classes'?'book':key==='examinations'?'calendar':key==='results'?'chart':'book'}/>
           <span>{label}</span>{active===key&&<i/>}
         </button>)}
       </section>)}
     </nav>
-    <div className="sidebar-account"><div className="avatar">{(displayName||'S').slice(0,1).toUpperCase()}</div><div className="account-copy"><b>{displayName}</b><small>{schoolName}</small></div></div>
+    <div className="sidebar-account"><UserAvatar name={displayName} imageUrl={avatarUrl}/><div className="account-copy"><b>{displayName || 'Secretary'}</b><small>{schoolName || 'Shule'}</small></div></div>
     <button className="logout-btn" onClick={onLogout}><Icon name="logout"/> Toka kwenye mfumo</button>
   </div>;
-  return <>
-    <aside className="sidebar desktop-sidebar">{content}</aside>
-    {mobileOpen && <div className="mobile-sidebar-wrap"><button className="mobile-scrim" aria-label="Funga menyu" onClick={closeMobile}/><aside className="sidebar mobile-sidebar">{content}</aside></div>}
-  </>;
+  return <><aside className="sidebar desktop-sidebar">{content}</aside>{mobileOpen && <div className="mobile-sidebar-wrap"><button className="mobile-scrim" aria-label="Funga menyu" onClick={closeMobile}/><aside className="sidebar mobile-sidebar">{content}</aside></div>}</>;
 }
 
+function ProfileMenu({ displayName, email, roleLabel, schoolName, avatarUrl, onNavigate, onLogout }) {
+  const [open, setOpen] = useState(false);
+  return <div className="profile-menu">
+    <button type="button" className={'profile-trigger ' + (open ? 'is-open' : '')} aria-expanded={open} aria-label="Fungua taarifa za akaunti" onClick={()=>setOpen(v=>!v)}>
+      <UserAvatar name={displayName} imageUrl={avatarUrl}/><span className="profile-trigger-copy"><b>{displayName || 'Secretary'}</b><small>{roleLabel}</small></span><span className="profile-chevron">⌄</span>
+    </button>
+    {open && <div className="profile-dropdown">
+      <div className="profile-dropdown-heading"><UserAvatar name={displayName} imageUrl={avatarUrl}/><div><b>{displayName || 'Secretary'}</b><small>{roleLabel}</small></div></div>
+      <div className="profile-detail"><span>Shule</span><b>{schoolName || '—'}</b></div>
+      <div className="profile-detail"><span>Barua pepe</span><b>{email || 'Haijawekwa'}</b></div>
+      <button type="button" className="profile-action" onClick={()=>{setOpen(false);onNavigate('settings');}}><Icon name="settings"/> Mipangilio ya akaunti</button>
+      <button type="button" className="profile-action profile-logout" onClick={onLogout}><Icon name="logout"/> Toka kwenye akaunti</button>
+    </div>}
+  </div>;
+}
 function Dashboard({ school, scope, onNavigate }) {
   const [stats,setStats]=useState({students:0,teachers:0,classes:0,exams:0,results:0,timetable:0});
   const [recent,setRecent]=useState([]);
@@ -380,6 +402,17 @@ export default function App() {
   const membership=memberships.find(m=>m.id===activeMembership);
   const scope=membership?{school_id:membership.school_id,branch_id:membership.branch_id,branch:membership.branches,display_name:session?.user?.user_metadata?.full_name||'Secretary'}:null;
   const school=membership?.schools;
+  const [schoolLogo,setSchoolLogo]=useState('');
+  const avatarUrl=session?.user?.user_metadata?.avatar_url||session?.user?.user_metadata?.picture||session?.user?.user_metadata?.photo_url||'';
+  const roleLabel=membership?.role==='school_owner'?'Mmiliki wa shule':'Secretary';
+  useEffect(()=>{
+    let live=true;
+    if(!membership?.school_id){setSchoolLogo('');return ()=>{live=false;};}
+    sb.from('schools').select('logo_url').eq('id',membership.school_id).maybeSingle()
+      .then(({data,error:logoError})=>{if(live)setSchoolLogo(!logoError?(data?.logo_url||''):'');})
+      .catch(()=>{if(live)setSchoolLogo('');});
+    return ()=>{live=false;};
+  },[membership?.school_id]);
   const currentLabel=menuGroups.flatMap(g=>g.items).find(([,key])=>key===active)?.[0]||pages[active]?.title||active;
   if(!sb)return <div className="config-error"><h1>Mipangilio haijakamilika</h1><p>Weka VITE_SUPABASE_URL na VITE_SUPABASE_PUBLISHABLE_KEY kwenye GitHub Actions secrets.</p></div>;
   if(!session)return <Login onLogin={login}/>;
@@ -387,9 +420,19 @@ export default function App() {
   if(error)return <div className="config-error"><h1>Imeshindikana kupakia ruhusa</h1><p>{error}</p><button className="primary-btn" onClick={()=>loadMemberships(session.user)}>Jaribu tena</button></div>;
   if(!memberships.length)return <div className="config-error"><h1>Hakuna ruhusa ya Secretary</h1><p>Akaunti hii haina jukumu la Secretary kwenye shule yoyote. Wasiliana na mmiliki wa shule.</p><button className="primary-btn" onClick={logout}>Toka</button></div>;
   return <div className="app-shell">
-    <Sidebar active={active} onNavigate={setActive} onLogout={logout} displayName={scope.display_name} schoolName={school?.name||'Shule'} mobileOpen={mobileOpen} closeMobile={()=>setMobileOpen(false)}/>
+    <Sidebar active={active} onNavigate={setActive} onLogout={logout} displayName={scope.display_name} schoolName={school?.name||'Shule'} schoolLogo={schoolLogo} avatarUrl={avatarUrl} mobileOpen={mobileOpen} closeMobile={()=>setMobileOpen(false)}/>
     <div className="main-column">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu-btn" onClick={()=>setMobileOpen(true)} aria-label="Fungua menyu">☰</button><div><h2>{currentLabel}</h2><p>{school?.name||'Shule'} · {scope.branch?.name||'Tawi kuu'}</p></div></div><div className="topbar-right">{memberships.length>1&&<select aria-label="Chagua shule au tawi" value={activeMembership} onChange={e=>setActiveMembership(e.target.value)}>{memberships.map(m=><option key={m.id} value={m.id}>{m.schools?.name} · {m.branches?.name||'Tawi kuu'}</option>)}</select>}<span className="user-chip"><span className="avatar">{scope.display_name.slice(0,1).toUpperCase()}</span><b>{scope.display_name}</b></span></div></header>
+      <header className="topbar">
+        <div className="topbar-left">
+          <button className="mobile-menu-btn" onClick={()=>setMobileOpen(true)} aria-label="Fungua menyu">☰</button>
+          <SchoolBrand schoolName={school?.name||'Shule'} schoolLogo={schoolLogo} className="topbar-school-brand"/>
+          <div className="topbar-page-title"><h2>{currentLabel}</h2><p>{scope.branch?.name||'Tawi kuu'}</p></div>
+        </div>
+        <div className="topbar-right">
+          {memberships.length>1&&<select aria-label="Chagua shule au tawi" value={activeMembership} onChange={e=>setActiveMembership(e.target.value)}>{memberships.map(m=><option key={m.id} value={m.id}>{m.schools?.name} · {m.branches?.name||'Tawi kuu'}</option>)}</select>}
+          <ProfileMenu displayName={scope.display_name} email={session.user.email} roleLabel={roleLabel} schoolName={school?.name||'Shule'} avatarUrl={avatarUrl} onNavigate={setActive} onLogout={logout}/>
+        </div>
+      </header>
       <main className="main-content">
         {active==='dashboard'?<Dashboard school={school} scope={scope} onNavigate={setActive}/>:pages[active]?<DataPage page={pages[active]} scope={scope}/>:<FeatureRoadmap active={active}/>}
       </main>
