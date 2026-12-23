@@ -114,3 +114,194 @@ tbody tr:hover td{background:#f4f9ff}
 .page-btn:disabled{opacity:.4;cursor:not-allowed}
 .page-number{min-width:38px;text-align:center;color:#435b76;font-weight:800}
 @media(max-width:600px){.table-pagination{align-items:flex-start;flex-direction:column}.pagination-actions{width:100%;justify-content:space-between}}
+
+
+/* Secretary login — compact premium glass design */
+.login-screen{
+  position:relative;isolation:isolate;overflow:hidden;min-height:100vh;
+  background:radial-gradient(ellipse at 12% 8%,#244a75 0,transparent 34%),
+    radial-gradient(ellipse at 92% 90%,#174b4a 0,transparent 30%),
+    linear-gradient(145deg,#0d192d 0%,#142844 55%,#0b1729 100%);
+  color:#fff;
+}
+.login-screen:before,.login-screen:after{
+  content:"";position:absolute;z-index:-1;border:1px solid #ffffff12;border-radius:50%;
+  width:360px;height:360px;pointer-events:none;
+}
+.login-screen:before{top:-230px;right:-100px;box-shadow:0 0 0 35px #ffffff06,0 0 0 70px #ffffff04}
+.login-screen:after{bottom:-280px;left:-120px;box-shadow:0 0 0 35px #ffffff06,0 0 0 70px #ffffff04}
+.login-top{
+  position:relative;z-index:1;height:82px;padding:0 clamp(20px,6vw,88px);
+  display:flex;align-items:center;gap:12px;background:transparent;border:0;
+}
+.login-top .brand-mark{
+  width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#f0ce83,#c9963e);
+  color:#17243a;box-shadow:0 8px 24px #d7a94b30;font:800 22px Manrope;
+}
+.login-top b{font:800 20px Manrope;color:#fff;letter-spacing:-.5px}
+.login-top b span{color:#e5bd70}
+.login-card{
+  position:relative;width:min(420px,calc(100% - 34px));margin:auto;
+  padding:34px;background:linear-gradient(145deg,#203653ed,#182b46f2);
+  border:1px solid #ffffff20;border-radius:23px;
+  box-shadow:0 28px 80px #030b18a6,inset 0 1px #ffffff0c;
+  backdrop-filter:blur(18px);
+}
+.login-card h1{margin:0;color:#fff;font:800 27px Manrope;letter-spacing:-.8px}
+.login-subtitle{margin:7px 0 0;color:#aebed2;font-size:12px}
+.login-card form{display:grid;gap:10px;margin-top:27px}
+.login-card label{color:#f1f5fa;font-size:11px;font-weight:700}
+.login-password-wrap{position:relative}
+.login-card .login-password-input{
+  width:100%;height:50px;padding:0 86px 0 13px;border:1px solid #ffffff20;
+  border-radius:11px;background:#0f2139;color:#fff;font-size:14px;letter-spacing:1px;
+  outline:none;box-shadow:inset 0 1px 3px #0003;
+}
+.login-card .login-password-input::placeholder{color:#8fa2ba;letter-spacing:0}
+.login-card .login-password-input:focus{border-color:#d8ad5c;box-shadow:0 0 0 3px #d8ad5c24}
+.login-eye{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);
+  border:0;border-radius:7px;background:transparent;color:#e6bd70;
+  padding:7px 8px;font-size:10px;font-weight:700;
+}
+.login-eye:hover{background:#ffffff10}
+.login-forgot-row{display:flex;justify-content:flex-end;margin-top:1px}
+.login-forgot{border:0;background:none;padding:3px 0;color:#e6bd70;font-size:10px;font-weight:600}
+.login-forgot:hover{text-decoration:underline}
+.login-help-note{margin:0;color:#bdc9d8;font-size:10px;line-height:1.5}
+.login-card .login-submit{
+  height:47px;margin-top:9px;border-radius:11px;
+  background:linear-gradient(135deg,#efd18e,#d6a84e);color:#17243a;
+  box-shadow:0 8px 20px #d5a64a25;font-size:12px;font-weight:800;
+}
+.login-card .login-submit:hover{background:linear-gradient(135deg,#f5dda6,#dfb45e);transform:translateY(-1px)}
+.login-card .login-submit:disabled{opacity:.55}
+.login-card .error{margin:2px 0 0;background:#7f1d1d38;border:1px solid #fca5a533;color:#fecaca}
+.login-footer{position:relative;padding:20px;color:#8193aa;font-size:10px}
+@media(max-width:600px){
+  .login-top{height:72px;padding:0 22px}
+  .login-card{padding:27px 23px;border-radius:20px}
+  .login-card h1{font-size:25px}
+}
+
+
+/* School identity Sidebar + Navbar */
+.school-brand{display:flex;align-items:center;gap:11px;min-width:0}
+.school-brand-logo{width:43px;height:43px;flex:0 0 43px;object-fit:contain;border-radius:12px;background:#fff;padding:3px;border:1px solid #e8edf3}
+.school-brand .brand-mark{width:43px;height:43px;flex:0 0 43px;display:grid;place-items:center;background:linear-gradient(145deg,#f0d18e,#c99a49);color:#17243a;font:800 23px Manrope;box-shadow:0 7px 18px #d3a64a2b}
+.school-brand-copy{display:flex;flex-direction:column;min-width:0;gap:4px}
+.school-brand-copy b{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font:800 12px Manrope;letter-spacing:.15px}
+.school-brand-copy small{color:#8da3bd;font-size:8px;font-weight:800;letter-spacing:1.25px}
+.sidebar-brand{height:91px;padding:0 19px;gap:10px;border-bottom:1px solid #ffffff16}
+.sidebar-brand .school-brand-copy b{color:#fff;font-size:11px}
+.sidebar-brand .school-brand-copy small{color:#d9b66e}
+.side-nav{padding:19px 13px}
+.nav-group{margin-bottom:18px}
+.group-toggle{font-size:9px;letter-spacing:1.1px;color:#9bb1c9}
+.nav-link{min-height:44px;border-radius:11px;font-size:12px}
+.nav-link.active{background:linear-gradient(90deg,#d8ad5c35,#d8ad5c12);box-shadow:inset 0 0 0 1px #d8ad5c55}
+.nav-link.active:before{background:#e5bd70}
+.nav-link.active i{background:#e5bd70}
+.sidebar-account{border-radius:13px;gap:10px}
+.user-avatar{width:36px;height:36px;flex:0 0 36px;display:block;object-fit:cover;border-radius:50%;border:1px solid #e4eaf1}
+.avatar-fallback{display:grid;place-items:center;background:linear-gradient(145deg,#f0d18e,#c99a49);color:#182b43;font-size:14px;font-weight:800}
+.sidebar-account .user-avatar{width:36px;height:36px;flex-basis:36px}
+.topbar{min-height:80px;height:auto;flex-basis:80px;padding:0 clamp(15px,2.5vw,34px);gap:16px}
+.topbar-left{gap:16px;min-width:0;flex:1}
+.topbar-school-brand{flex:0 1 auto;max-width:min(44vw,390px);padding-right:17px;border-right:1px solid #e7edf4}
+.topbar-school-brand .school-brand-copy b{color:#1b3552;font-size:11px}
+.topbar-school-brand .school-brand-copy small{color:#9a7a3f}
+.topbar-page-title{min-width:0}
+.topbar-page-title h2{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-page-title p{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-right{gap:12px}
+.topbar-right select{max-width:220px;min-height:38px}
+.profile-menu{position:relative;flex:0 0 auto}
+.profile-trigger{display:flex;align-items:center;gap:9px;min-height:48px;padding:5px 10px 5px 6px;border:1px solid #e5ebf2;border-radius:14px;background:#fff;color:#203b59;text-align:left}
+.profile-trigger:hover,.profile-trigger.is-open{border-color:#d9bd82;background:#fffdf8}
+.profile-trigger .user-avatar{width:35px;height:35px;flex-basis:35px}
+.profile-trigger-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.profile-trigger-copy b{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.profile-trigger-copy small{color:#8a99aa;font-size:9px}
+.profile-chevron{color:#8b9aae;font-size:15px;margin-left:3px}
+.profile-dropdown{position:absolute;z-index:60;top:calc(100% + 10px);right:0;width:min(310px,calc(100vw - 28px));padding:14px;background:#fff;border:1px solid #e5ebf2;border-radius:16px;box-shadow:0 18px 48px #102b5030}
+.profile-dropdown-heading{display:flex;align-items:center;gap:11px;padding:4px 3px 13px;border-bottom:1px solid #edf1f5}
+.profile-dropdown-heading .user-avatar{width:43px;height:43px;flex-basis:43px}
+.profile-dropdown-heading div{display:grid;gap:4px;min-width:0}
+.profile-dropdown-heading b{font-size:12px;color:#203b59}
+.profile-dropdown-heading small{font-size:10px;color:#8a99aa}
+.profile-detail{display:grid;gap:4px;padding:10px 3px;border-bottom:1px solid #f0f3f6}
+.profile-detail span{font-size:9px;color:#8a99aa}
+.profile-detail b{font-size:10px;color:#405873;overflow-wrap:anywhere}
+.profile-action{width:100%;display:flex;align-items:center;gap:10px;padding:11px 9px;border:0;border-radius:9px;background:transparent;color:#405873;text-align:left;font-size:10px;font-weight:700}
+.profile-action:hover{background:#f3f7fb}
+.profile-action .nav-icon{width:16px;height:16px}
+.profile-action.profile-logout{margin-top:4px;color:#c34f4f;background:#fff7f6}
+.profile-action.profile-logout:hover{background:#ffefed}
+@media(max-width:900px){
+  .topbar-school-brand{max-width:40vw}
+  .topbar-school-brand .school-brand-copy b{max-width:160px}
+  .topbar-right select{max-width:150px}
+}
+@media(max-width:720px){
+  .topbar{min-height:70px;height:70px;flex-basis:70px;padding:0 12px;gap:9px}
+  .topbar-left{gap:9px}
+  .topbar-school-brand{max-width:none;padding-right:9px;gap:7px}
+  .topbar-school-brand .school-brand-logo,.topbar-school-brand .brand-mark{width:36px;height:36px;flex-basis:36px;border-radius:10px}
+  .topbar-school-brand .school-brand-copy b{max-width:125px;font-size:9px}
+  .topbar-school-brand .school-brand-copy small{font-size:7px;letter-spacing:.8px}
+  .topbar-page-title{display:none}
+  .topbar-right{gap:5px}
+  .topbar-right select{max-width:105px;min-height:34px;padding:6px;font-size:9px}
+  .profile-trigger{min-height:42px;padding:3px;border-radius:12px}
+  .profile-trigger .user-avatar{width:34px;height:34px;flex-basis:34px}
+  .profile-trigger-copy,.profile-chevron{display:none}
+  .sidebar-brand{height:84px}
+}
+@media(max-width:390px){
+  .topbar-school-brand .school-brand-copy b{max-width:100px}
+  .topbar-school-brand{padding-right:7px}
+}
+
+
+/* Post-login school welcome screen */
+.welcome-screen{
+  min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:28px 18px;background:
+    radial-gradient(ellipse at 8% 8%,#dcecff 0,transparent 35%),
+    radial-gradient(ellipse at 94% 92%,#e0f3ed 0,transparent 32%),#f3f6fb;
+}
+.welcome-card{
+  width:min(620px,100%);padding:clamp(22px,4vw,36px);background:#fff;
+  border:1px solid #e4eaf1;border-radius:23px;box-shadow:0 22px 65px #19385814;
+}
+.welcome-school-brand{gap:13px}
+.welcome-school-brand .school-brand-logo,.welcome-school-brand .brand-mark{
+  width:58px;height:58px;flex-basis:58px;border-radius:15px;
+}
+.welcome-school-brand .school-brand-copy b{max-width:430px;color:#172f50;font-size:15px}
+.welcome-school-brand .school-brand-copy small{color:#9a7a3f;font-size:9px}
+.welcome-divider{height:1px;background:#e9eef4;margin:24px 0}
+.welcome-copy{margin-bottom:22px}
+.welcome-eyebrow{margin:0 0 10px;color:#9a7a3f;font-size:9px;font-weight:800;letter-spacing:1.25px}
+.welcome-copy h1{margin:0;color:#172f50;font:800 clamp(25px,5vw,34px) Manrope;letter-spacing:-1px}
+.welcome-copy>p:last-child{margin:10px 0 0;color:#64748b;font-size:13px;line-height:1.7}
+.welcome-account{display:grid;gap:7px;padding:17px 18px;border:1px solid #e8edf4;border-radius:14px;background:#f5f7fb}
+.welcome-account span{color:#8492a4;font-size:9px;font-weight:800;letter-spacing:1px}
+.welcome-account b{color:#203b5b;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.welcome-status{display:flex;align-items:center;gap:8px;margin:17px 0 22px;color:#16845b;font-size:11px;font-weight:700}
+.welcome-status span{width:21px;height:21px;display:grid;place-items:center;border-radius:50%;background:#e5f6ed;font-size:12px}
+.welcome-continue{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:10px;
+  border:0;border-radius:12px;background:linear-gradient(135deg,#19395f,#102a49);color:#fff;
+  font-size:12px;font-weight:800;box-shadow:0 8px 18px #17365424;
+}
+.welcome-continue:hover{background:linear-gradient(135deg,#24517f,#17395f);transform:translateY(-1px)}
+.welcome-continue span{font-size:17px;line-height:1}
+.welcome-footer{margin:17px 0 0;color:#93a0af;font-size:10px;text-align:center}
+@media(max-width:480px){
+  .welcome-screen{padding:18px 14px}
+  .welcome-card{border-radius:19px;padding:23px 19px}
+  .welcome-school-brand .school-brand-logo,.welcome-school-brand .brand-mark{width:51px;height:51px;flex-basis:51px}
+  .welcome-school-brand .school-brand-copy b{font-size:12px}
+  .welcome-account{padding:14px}
+}
