@@ -12,10 +12,10 @@ const romanToNumber = value => ({ I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6 })[val
 
 function gradeNumber(name, level) {
   const value = String(name || '').trim().toUpperCase();
-  const roman = value.match(/(?:^|\\s)(I{1,3}|IV|V|VI|1|2|3|4|5|6)(?:$|\\s)/);
+  const roman = value.match(/(?:^|\s)(I{1,3}|IV|V|VI|1|2|3|4|5|6)(?:$|\s)/);
   if (!roman) return null;
   const token = roman[1];
-  const number = /^\\d$/.test(token) ? Number(token) : romanToNumber(token);
+  const number = /^\d$/.test(token) ? Number(token) : romanToNumber(token);
   if (level === 'primary' && number >= 1 && number <= 6) return number;
   if (level === 'secondary' && number >= 1 && number <= 4) return number;
   if (level === 'advanced' && number >= 5 && number <= 6) return number;
@@ -140,8 +140,8 @@ export default function StudentsDashboard({ db, scope }) {
     const grouped = new Map();
     activeClasses.forEach(classItem => {
       const label = String(classItem.name || '').trim()
-        .replace(/^(?:FORM\\s*|KIDATO(?:\\s+CHA)?\\s*)?(?:V|VI)\\s*[-:–]?\\s*/i, '')
-        .replace(/\\s*[-:–]?\\s*(?:FORM\\s*|KIDATO(?:\\s+CHA)?\\s*)(?:V|VI)$/i, '')
+        .replace(/^(?:FORM\s*|KIDATO(?:\s+CHA)?\s*)?(?:V|VI)\s*[-:–]?\s*/i, '')
+        .replace(/\s*[-:–]?\s*(?:FORM\s*|KIDATO(?:\s+CHA)?\s*)(?:V|VI)$/i, '')
         .trim();
       if (!label) return;
       if (!grouped.has(label)) grouped.set(label, new Set());
