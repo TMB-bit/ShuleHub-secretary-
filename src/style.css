@@ -114,3 +114,72 @@ tbody tr:hover td{background:#f4f9ff}
 .page-btn:disabled{opacity:.4;cursor:not-allowed}
 .page-number{min-width:38px;text-align:center;color:#435b76;font-weight:800}
 @media(max-width:600px){.table-pagination{align-items:flex-start;flex-direction:column}.pagination-actions{width:100%;justify-content:space-between}}
+
+
+/* Secretary login — compact premium glass design */
+.login-screen{
+  position:relative;isolation:isolate;overflow:hidden;min-height:100vh;
+  background:radial-gradient(ellipse at 12% 8%,#244a75 0,transparent 34%),
+    radial-gradient(ellipse at 92% 90%,#174b4a 0,transparent 30%),
+    linear-gradient(145deg,#0d192d 0%,#142844 55%,#0b1729 100%);
+  color:#fff;
+}
+.login-screen:before,.login-screen:after{
+  content:"";position:absolute;z-index:-1;border:1px solid #ffffff12;border-radius:50%;
+  width:360px;height:360px;pointer-events:none;
+}
+.login-screen:before{top:-230px;right:-100px;box-shadow:0 0 0 35px #ffffff06,0 0 0 70px #ffffff04}
+.login-screen:after{bottom:-280px;left:-120px;box-shadow:0 0 0 35px #ffffff06,0 0 0 70px #ffffff04}
+.login-top{
+  position:relative;z-index:1;height:82px;padding:0 clamp(20px,6vw,88px);
+  display:flex;align-items:center;gap:12px;background:transparent;border:0;
+}
+.login-top .brand-mark{
+  width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#f0ce83,#c9963e);
+  color:#17243a;box-shadow:0 8px 24px #d7a94b30;font:800 22px Manrope;
+}
+.login-top b{font:800 20px Manrope;color:#fff;letter-spacing:-.5px}
+.login-top b span{color:#e5bd70}
+.login-card{
+  position:relative;width:min(420px,calc(100% - 34px));margin:auto;
+  padding:34px;background:linear-gradient(145deg,#203653ed,#182b46f2);
+  border:1px solid #ffffff20;border-radius:23px;
+  box-shadow:0 28px 80px #030b18a6,inset 0 1px #ffffff0c;
+  backdrop-filter:blur(18px);
+}
+.login-card h1{margin:0;color:#fff;font:800 27px Manrope;letter-spacing:-.8px}
+.login-subtitle{margin:7px 0 0;color:#aebed2;font-size:12px}
+.login-card form{display:grid;gap:10px;margin-top:27px}
+.login-card label{color:#f1f5fa;font-size:11px;font-weight:700}
+.login-password-wrap{position:relative}
+.login-card .login-password-input{
+  width:100%;height:50px;padding:0 86px 0 13px;border:1px solid #ffffff20;
+  border-radius:11px;background:#0f2139;color:#fff;font-size:14px;letter-spacing:1px;
+  outline:none;box-shadow:inset 0 1px 3px #0003;
+}
+.login-card .login-password-input::placeholder{color:#8fa2ba;letter-spacing:0}
+.login-card .login-password-input:focus{border-color:#d8ad5c;box-shadow:0 0 0 3px #d8ad5c24}
+.login-eye{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);
+  border:0;border-radius:7px;background:transparent;color:#e6bd70;
+  padding:7px 8px;font-size:10px;font-weight:700;
+}
+.login-eye:hover{background:#ffffff10}
+.login-forgot-row{display:flex;justify-content:flex-end;margin-top:1px}
+.login-forgot{border:0;background:none;padding:3px 0;color:#e6bd70;font-size:10px;font-weight:600}
+.login-forgot:hover{text-decoration:underline}
+.login-help-note{margin:0;color:#bdc9d8;font-size:10px;line-height:1.5}
+.login-card .login-submit{
+  height:47px;margin-top:9px;border-radius:11px;
+  background:linear-gradient(135deg,#efd18e,#d6a84e);color:#17243a;
+  box-shadow:0 8px 20px #d5a64a25;font-size:12px;font-weight:800;
+}
+.login-card .login-submit:hover{background:linear-gradient(135deg,#f5dda6,#dfb45e);transform:translateY(-1px)}
+.login-card .login-submit:disabled{opacity:.55}
+.login-card .error{margin:2px 0 0;background:#7f1d1d38;border:1px solid #fca5a533;color:#fecaca}
+.login-footer{position:relative;padding:20px;color:#8193aa;font-size:10px}
+@media(max-width:600px){
+  .login-top{height:72px;padding:0 22px}
+  .login-card{padding:27px 23px;border-radius:20px}
+  .login-card h1{font-size:25px}
+}
