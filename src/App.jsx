@@ -8,19 +8,19 @@ const sb = url && key ? createClient(url, key) : null;
 
 const menuGroups = [
   { label: 'Menyu Kuu', items: [
-    ['Dashibodi', 'dashboard'], ['Peramiho Assistance', 'peramiho-assistance'],
+    ['Dashibodi', 'dashboard'],
     ['Matangazo', 'announcements'], ['Matukio', 'events'], ['Maktaba', 'library'],
     ['Ujumbe wa Wageni', 'messages'], ['Mawasiliano ya Walimu', 'staff-communication']
   ]},
   { label: 'Walimu na Uingizaji wa Matokeo', items: [
-    ['Simamia Walimu', 'profiles'], ['Panga Walimu na Vidato', 'teacher-assignments'],
+    ['Simamia Walimu', 'profiles'],
     ['Ratiba za Masomo', 'timetable'], ['Tuma Maombi ya Matokeo', 'results-requests'],
-    ['Maendeleo ya Upakiaji wa Matokeo', 'examinations'], ['Teacher Performance', 'teacher-performance']
+     ['Teacher Performance', 'teacher-performance']
   ]},
   { label: 'Usimamizi', items: [
-    ['Malipo', 'payments'], ['Matokeo', 'results'], ['Vituo vya Mitihani', 'exam-centres'],
+    ['Malipo', 'payments'], ['Matokeo', 'results'], 
     ['Academic Analytics', 'academic-analytics'], ['Ripoti', 'reports'], ['Wanafunzi', 'students'],
-    ['Madarasa', 'classes'], ['Masomo', 'subjects'], ['Mahudhurio', 'attendance'],
+    ['Madarasa', 'classes'], ['Masomo', 'subjects'],
     ['Mipangilio', 'settings'], ['Backup na Storage', 'backup']
   ]}
 ];
