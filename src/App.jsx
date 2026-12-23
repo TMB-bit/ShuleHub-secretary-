@@ -204,6 +204,9 @@ function DataPage({ page, scope }) {
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [search,setSearch]=useState('');
+  const [currentPage,setCurrentPage]=useState(1);
+  const [pageSize,setPageSize]=useState(10);
+  const [sort,setSort]=useState({key:page.columns[0]?.[0]||'id',direction:'asc'});
   const [editing,setEditing]=useState(null);
   const [form,setForm]=useState({});
   const [saving,setSaving]=useState(false);
@@ -241,7 +244,16 @@ function DataPage({ page, scope }) {
     return()=>{live=false;};
   },[page.table,scope.school_id,scope.branch_id]);
 
-  const filtered=useMemo(()=>rows.filter(row=>page.columns.some(([key])=>formatValue(row[key]).toLowerCase().includes(search.toLowerCase()))),[rows,search,page.columns]);
+  const filtered=useMemo(()=>{
+    const matching=rows.filter(row=>page.columns.some(([key])=>formatValue(row[key]).toLowerCase().includes(search.toLowerCase())));
+    return [...matching].sort((a,b)=>{
+      const comparison=formatValue(a[sort.key]).localeCompare(formatValue(b[sort.key]),'sw',{numeric:true,sensitivity:'base'});
+      return sort.direction==='asc'?comparison:-comparison;
+    });
+  },[rows,search,page.columns,sort]);
+  const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));
+  const pageRows=filtered.slice((currentPage-1)*pageSize,currentPage*pageSize);
+  useEffect(()=>{if(currentPage>pageCount)setCurrentPage(pageCount);},[currentPage,pageCount]);
   function openCreate(){setEditing(null);setForm(fields?.reduce((acc,field)=>({...acc,[field.key]:field.key==='is_offered'?true:field.type==='checkbox'?false:(field.key==='gender'?'unspecified':field.key==='status'?'active':field.key==='stream'?'general':field.key==='subject_kind'?'subject':field.key==='is_offered'?true:'' )}),{})||{});setFormBranch(scope.branch_id||branches[0]?.id||'');}
   function openEdit(row){setEditing(row);setForm(fields?.reduce((acc,field)=>({...acc,[field.key]:row[field.key]??(field.type==='checkbox'?false:'')}),{})||{});setFormBranch(row.branch_id||scope.branch_id||branches[0]?.id||'');}
   async function save(event){
@@ -261,9 +273,9 @@ function DataPage({ page, scope }) {
   return <div className="page-stack">
     <div className="page-intro"><div><p className="eyebrow">USIMAMIZI WA SHULE</p><h1>{page.title}</h1><p>{page.description}</p></div><span className="record-count">{loading?'…':rows.length} rekodi</span></div>
     <section className="content-card">
-      <div className="table-toolbar"><div><h2>Orodha ya taarifa</h2><p>Data inachujwa kwa shule na tawi ulilopangiwa.</p></div><div className="table-actions"><input className="search-input" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tafuta kwenye orodha…"/>{fields&&<button className="primary-btn" onClick={openCreate}>＋ Ongeza mpya</button>}</div></div>
+      <div className="table-toolbar"><div><h2>Orodha ya taarifa</h2><p>Data inachujwa kwa shule na tawi ulilopangiwa.</p></div><div className="table-actions"><input className="search-input" value={search} onChange={e=>{setSearch(e.target.value);setCurrentPage(1);}} placeholder="Tafuta kwenye orodha…" aria-label="Tafuta kwenye orodha"/>{fields&&<button className="primary-btn" onClick={openCreate}>＋ Ongeza mpya</button>}</div></div>
       {error&&<div className="notice warning">{error}</div>}
-      {loading?<div className="empty-state">Inapakia taarifa…</div>:filtered.length?<div className="table-scroll"><table><thead><tr>{page.columns.map(([key,label])=><th key={key}>{label}</th>)}{fields&&<th>Vitendo</th>}</tr></thead><tbody>{filtered.map((row,index)=><tr key={row.id||index}>{page.columns.map(([key])=><td key={key}>{formatValue(row[key])}</td>)}{fields&&<td><button className="row-action" onClick={()=>openEdit(row)}>Hariri</button></td>}</tr>)}</tbody></table></div>:<div className="empty-state">{rows.length?'Hakuna rekodi inayolingana na utafutaji.':'Hakuna taarifa zilizopo kwenye sehemu hii kwa sasa.'}</div>}
+      {loading?<div className="empty-state">Inapakia taarifa…</div>:filtered.length?<><div className="table-scroll"><table><thead><tr>{page.columns.map(([key,label])=><th key={key} aria-sort={sort.key===key?(sort.direction==='asc'?'ascending':'descending'):'none'}><button type="button" className="table-sort" onClick={()=>{setSort(current=>({key,direction:current.key===key&&current.direction==='asc'?'desc':'asc'}));setCurrentPage(1);}}>{label}<span>{sort.key===key?(sort.direction==='asc'?' ↑':' ↓'):' ↕'}</span></button></th>)}{fields&&<th>Vitendo</th>}</tr></thead><tbody>{pageRows.map((row,index)=><tr key={row.id||index}>{page.columns.map(([key])=><td key={key}>{formatValue(row[key])}</td>)}{fields&&<td><button className="row-action" onClick={()=>openEdit(row)}>Hariri</button></td>}</tr>)}</tbody></table></div><div className="table-pagination"><span>Inaonyesha {filtered.length?((currentPage-1)*pageSize+1):0}–{Math.min(currentPage*pageSize,filtered.length)} kati ya {filtered.length} rekodi</span><div className="pagination-actions"><label>Kwa ukurasa <select value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setCurrentPage(1);}}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select></label><button type="button" className="page-btn" disabled={currentPage===1} onClick={()=>setCurrentPage(p=>p-1)}>Nyuma</button><span className="page-number">{currentPage} / {pageCount}</span><button type="button" className="page-btn" disabled={currentPage>=pageCount} onClick={()=>setCurrentPage(p=>p+1)}>Mbele</button></div></div></>:<div className="empty-state">{rows.length?'Hakuna rekodi inayolingana na utafutaji.':'Hakuna taarifa zilizopo kwenye sehemu hii kwa sasa.'}</div>}
     </section>
     {fields&&editing!==undefined&&form&&Object.keys(form).length>0&&(
       <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget){setEditing(null);setForm({});}}}>
