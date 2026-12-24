@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { createStaffClient, staffAuthCall, STAFF_TOKEN_KEY, makeStaffSession, makeStaffMembership } from './staffClient.js';
 import './style.css';
 import StudentsDashboard from './StudentsDashboard.jsx';
 import IntroScreen from './components/Intro/IntroScreen.jsx';
@@ -13,7 +13,7 @@ import './styles/reports.css';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
-const sb = url && key ? createClient(url, key) : null;
+const sb = url && key ? createStaffClient(url, key) : null;
 
 const menuGroups = [
   { label: 'Menyu Kuu', items: [
@@ -70,11 +70,7 @@ function Login({ onLogin }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (!(/^(?=.*[A-Za-z])(?=.*\\d)[A-Za-z\\d]{8,12}$/.test(password) || /^\\d{8,12}$/.test(password))) {
-      setError('Tumia nenosiri lenye herufi na namba (8–12), au PIN ya zamani yenye tarakimu 8–12.');
-      return;
-    }
-    setBusy(true);
+    if (password.length < 10 || password.length > 64) {\n      setError('Weka password yenye urefu wa herufi 10 hadi 64.');\n      return;\n    }\n    setBusy(true);
     setError('');
     try { await onLogin(password); }
     catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuingia. Jaribu tena.'); }
@@ -101,7 +97,7 @@ function Login({ onLogin }) {
             maxLength={12}
             required
             value={password}
-            onChange={e => setPassword(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 12))}
+            onChange={e => setPassword(e.target.value.slice(0, 64))}
             placeholder="Ingiza nenosiri"
           />
           <button className="login-eye" type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Ficha nenosiri' : 'Onyesha nenosiri'}>
@@ -113,7 +109,7 @@ function Login({ onLogin }) {
         </div>
         {showHelp && <p className="login-help-note">Wasiliana na mmiliki wa shule.</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary-btn full login-submit" disabled={busy || password.length < 8}>{busy ? 'Inathibitisha…' : 'Ingia'}</button>
+        <button className="primary-btn full login-submit" disabled={busy || password.length < 10}>{busy ? 'Inathibitisha…' : 'Ingia'}</button>
       </form>
     </section>
     <footer className="login-footer">ShuleHub</footer>
@@ -439,40 +435,48 @@ export default function App() {
   const [mobileOpen,setMobileOpen]=useState(false);
   const [showWelcome,setShowWelcome]=useState(false);
 
-  async function loadMemberships(user) {
-    setBusy(true);setError('');
-    const result=await sb.from('memberships').select('id,school_id,branch_id,role,status,schools(id,name,slug,status),branches(id,name)').eq('user_id',user.id).eq('status','active');
-    if(result.error){setError(result.error.message);setMemberships([]);}
-    else {
-      const allowed=(result.data||[]).filter(m=>m.role==='secretary'||m.role==='school_owner');
-      setMemberships(allowed);
-      setActiveMembership(current=>allowed.some(m=>m.id===current)?current:(allowed[0]?.id||''));
-    }
+  function applyStaff(staff) {
+    const nextSession = makeStaffSession(staff);
+    const nextMembership = makeStaffMembership(staff);
+    setSession(nextSession);
+    setMemberships([nextMembership]);
+    setActiveMembership(nextMembership.id);
+    setError('');
     setBusy(false);
   }
-  useEffect(()=>{
-    if(!sb){setBusy(false);return;}
-    let live=true;
-    sb.auth.getSession().then(({data})=>{if(!live)return;setSession(data.session);if(data.session)loadMemberships(data.session.user);else setBusy(false);});
-    const {data:{subscription}}=sb.auth.onAuthStateChange((_event,next)=>{if(!live)return;setSession(next);if(next)loadMemberships(next.user);else{setMemberships([]);setBusy(false);}});
-    return()=>{live=false;subscription.unsubscribe();};
-  },[]);
-  async function login(password){
-    const {data,error:invokeError}=await sb.functions.invoke('secretary-pin-auth',{body:{action:'login',password}});
-    if(invokeError)throw invokeError;
-    if(data?.error)throw new Error(data.error);
-    if(!data?.session?.access_token||!data?.session?.refresh_token)throw new Error('Imeshindikana kuanzisha session. Jaribu tena.');
-    const {data:sessionData,error:sessionError}=await sb.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
-    if(sessionError)throw sessionError;
-    setSession(sessionData.session);await loadMemberships(sessionData.session.user);setShowWelcome(true);
+  async function restoreStaffSession() {
+    const token = sessionStorage.getItem(STAFF_TOKEN_KEY);
+    if (!token) { setBusy(false); return; }
+    try {
+      const data = await staffAuthCall(sb, 'session', {}, token);
+      applyStaff(data.staff);
+    } catch {
+      sessionStorage.removeItem(STAFF_TOKEN_KEY);
+      setSession(null); setMemberships([]); setActiveMembership(''); setBusy(false);
+    }
   }
-  async function logout(){await sb.auth.signOut();setSession(null);setMemberships([]);setActive('dashboard');setShowWelcome(false);}
+  useEffect(() => {
+    if (!sb) { setBusy(false); return; }
+    restoreStaffSession();
+  }, []);
+  async function login(password) {
+    const data = await staffAuthCall(sb, 'login', { password });
+    sessionStorage.setItem(STAFF_TOKEN_KEY, data.token);
+    applyStaff(data.staff);
+    setShowWelcome(true);
+  }
+  async function logout() {
+    const token = sessionStorage.getItem(STAFF_TOKEN_KEY);
+    try { if (token) await staffAuthCall(sb, 'logout', {}, token); } catch {}
+    sessionStorage.removeItem(STAFF_TOKEN_KEY);
+    setSession(null); setMemberships([]); setActiveMembership(''); setActive('dashboard'); setShowWelcome(false);
+  }
   const membership=memberships.find(m=>m.id===activeMembership);
   const scope=membership?{school_id:membership.school_id,branch_id:membership.branch_id,branch:membership.branches,display_name:session?.user?.user_metadata?.full_name||'Secretary'}:null;
   const school=membership?.schools;
   const [schoolLogo,setSchoolLogo]=useState('');
   const avatarUrl=session?.user?.user_metadata?.avatar_url||session?.user?.user_metadata?.picture||session?.user?.user_metadata?.photo_url||'';
-  const roleLabel=membership?.role==='school_owner'?'Mmiliki wa shule':'Secretary';
+  const roleLabel=membership?.role==='teacher'?'Mwalimu':'Secretary';
   useEffect(()=>{
     let live=true;
     if(!membership?.school_id){setSchoolLogo('');return ()=>{live=false;};}
@@ -485,7 +489,7 @@ export default function App() {
   if(!sb)return <div className="config-error"><h1>Mipangilio haijakamilika</h1><p>Weka VITE_SUPABASE_URL na VITE_SUPABASE_PUBLISHABLE_KEY kwenye GitHub Actions secrets.</p></div>;
   if(!session)return <Login onLogin={login}/>;
   if(busy)return <div className="loading-screen"><div className="loading-mark">S</div><p>Inapakia taarifa za akaunti…</p></div>;
-  if(error)return <div className="config-error"><h1>Imeshindikana kupakia ruhusa</h1><p>{error}</p><button className="primary-btn" onClick={()=>loadMemberships(session.user)}>Jaribu tena</button></div>;
+  if(error)return <div className="config-error"><h1>Imeshindikana kupakia ruhusa</h1><p>{error}</p><button className="primary-btn" onClick={restoreStaffSession}>Jaribu tena</button></div>;
   if(!memberships.length)return <div className="config-error"><h1>Hakuna ruhusa ya Secretary</h1><p>Akaunti hii haina jukumu la Secretary kwenye shule yoyote. Wasiliana na mmiliki wa shule.</p><button className="primary-btn" onClick={logout}>Toka</button></div>;
   if(showWelcome)return <IntroScreen onComplete={()=>setShowWelcome(false)}/>;
   return <div className="app-shell">
