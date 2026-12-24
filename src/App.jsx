@@ -70,7 +70,11 @@ function Login({ onLogin }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (password.length < 10 || password.length > 64) {\n      setError('Weka password yenye urefu wa herufi 10 hadi 64.');\n      return;\n    }\n    setBusy(true);
+    if (password.length < 10 || password.length > 64) {
+      setError('Weka password yenye urefu wa herufi 10 hadi 64.');
+      return;
+    }
+    setBusy(true);
     setError('');
     try { await onLogin(password); }
     catch (e) { setError(e instanceof Error ? e.message : 'Imeshindikana kuingia. Jaribu tena.'); }
