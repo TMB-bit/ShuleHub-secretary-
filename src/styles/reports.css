@@ -1,0 +1,7 @@
+.sh-secretary-reports .students-stats-grid {
+  gap: 14px;
+}
+.sh-secretary-reports .students-stat-card div {
+  display: grid;
+  gap: 6px;
+}

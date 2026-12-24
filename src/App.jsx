@@ -3,6 +3,13 @@ import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import StudentsDashboard from './StudentsDashboard.jsx';
 import IntroScreen from './components/Intro/IntroScreen.jsx';
+import './styles/variables.css';
+import './styles/typography.css';
+import './styles/main.css';
+import './styles/responsive.css';
+import './styles/dashboard.css';
+import './styles/students.css';
+import './styles/reports.css';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -191,7 +198,7 @@ function Dashboard({ school, scope, onNavigate }) {
   const greeting=hour<12?'Habari za Asubuhi':hour<16?'Habari za Mchana':hour<19?'Habari za Jioni':'Habari za Usiku';
   const today=new Date().toLocaleDateString('sw-TZ',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const cards=[['Wanafunzi',stats.students,'students','blue'],['Walimu',stats.teachers,'profiles','violet'],['Madarasa',stats.classes,'classes','amber'],['Mitihani',stats.exams,'examinations','green'],['Matokeo',stats.results,'results','rose'],['Vipindi vya ratiba',stats.timetable,'timetable','cyan']];
-  return <div className="page-stack">
+  return <div className="page-stack sh-secretary-dashboard">
     <section className="hero-panel"><div><span className="online-pill"><i/> MFUMO UPO HEWANI</span><p className="hero-date">{today}</p><h1>{greeting}, {scope.display_name||'Secretary'}</h1><p>Karibu kwenye kituo chako cha usimamizi. Hapa unaweza kuona shughuli na taarifa muhimu za shule kwa haraka.</p></div><div className="hero-school"><small>SHULE INAYOSIMAMIWA</small><b>{school.name}</b><span>{scope.branch?.name||'Tawi kuu'}</span></div></section>
     {loadError&&<div className="notice warning">Baadhi ya takwimu hazikupatikana: {loadError}</div>}
     <section><div className="section-head"><div><h2>Muhtasari wa mfumo</h2><p>Takwimu kutoka kwenye hifadhidata ya shule yako</p></div><span className="live-state"><i className={loading?'loading-dot':''}/>{loading?'Inapakia taarifa':'Taarifa zimepakiwa'}</span></div>
@@ -319,7 +326,7 @@ function DataPage({ page, scope }) {
     else setRows(current=>[result.data,...current]);
     setEditing(null);setForm({});setSaving(false);
   }
-  return <div className="page-stack">
+  return <div className="page-stack sh-secretary-students">
     <div className="page-intro"><div><p className="eyebrow">USIMAMIZI WA SHULE</p><h1>{page.title}</h1><p>{page.description}</p></div><span className="record-count">{loading?'…':rows.length} rekodi</span></div>
     <section className="content-card">
       <div className="table-toolbar"><div><h2>Orodha ya taarifa</h2><p>Data inachujwa kwa shule na tawi ulilopangiwa.</p></div><div className="table-actions"><input className="search-input" value={search} onChange={e=>{setSearch(e.target.value);setCurrentPage(1);}} placeholder="Tafuta kwenye orodha…" aria-label="Tafuta kwenye orodha"/>{fields&&<button className="primary-btn" onClick={openCreate}>＋ Ongeza mpya</button>}</div></div>
@@ -390,7 +397,7 @@ function ReportsPage({ scope }) {
     link.click();URL.revokeObjectURL(url);
   }
 
-  return <div className="page-stack">
+  return <div className="page-stack sh-secretary-reports">
     <div className="page-intro"><div><p className="eyebrow">RIPOTI ZA SHULE</p><h1>Ripoti na takwimu</h1><p>Taarifa za kurasa kutoka kwenye hifadhidata ya shule na tawi ulilopangiwa.</p></div><button className="primary-btn" disabled={busy} onClick={exportCsv}>Pakua CSV</button></div>
     {error&&<div className="notice warning">{error}</div>}
     <section className="students-stats-grid">
