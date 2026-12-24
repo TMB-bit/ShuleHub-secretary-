@@ -63,7 +63,7 @@ function Login({ onLogin }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (!(/^(?=.*[A-Za-z])(?=.*\\d)[A-Za-z\\d]{8,12}$/.test(password) || /^\\d{8,12}$/.test(password))) {
+    if (!(/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d]{8,12}$/.test(password) || /^\d{8,12}$/.test(password))) {
       setError('Tumia nenosiri lenye herufi na namba (8–12), au PIN ya zamani yenye tarakimu 8–12.');
       return;
     }
@@ -413,8 +413,8 @@ export default function App() {
   useEffect(()=>{
     let live=true;
     if(!membership?.school_id){setSchoolLogo('');return ()=>{live=false;};}
-    sb.from('schools').select('logo_url').eq('id',membership.school_id).maybeSingle()
-      .then(({data,error:logoError})=>{if(live)setSchoolLogo(!logoError?(data?.logo_url||''):'');})
+    sb.from('schools').select('logo_path').eq('id',membership.school_id).maybeSingle()
+      .then(({data,error:logoError})=>{if(live)setSchoolLogo(!logoError?(data?.logo_path||''):'');})
       .catch(()=>{if(live)setSchoolLogo('');});
     return ()=>{live=false;};
   },[membership?.school_id]);
