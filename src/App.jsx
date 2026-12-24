@@ -448,7 +448,7 @@ export default function App() {
     const token = sessionStorage.getItem(STAFF_TOKEN_KEY);
     if (!token) { setBusy(false); return; }
     try {
-      const data = await staffAuthCall(sb, 'session', {}, token);
+      const data = await staffAuthCall(sb, 'session', { portal_role: 'secretary' }, token);
       applyStaff(data.staff);
     } catch {
       sessionStorage.removeItem(STAFF_TOKEN_KEY);
@@ -460,7 +460,7 @@ export default function App() {
     restoreStaffSession();
   }, []);
   async function login(password) {
-    const data = await staffAuthCall(sb, 'login', { password });
+    const data = await staffAuthCall(sb, 'login', { password, portal_role: 'secretary' });
     sessionStorage.setItem(STAFF_TOKEN_KEY, data.token);
     applyStaff(data.staff);
     setShowWelcome(true);
