@@ -343,6 +343,62 @@ function DataPage({ page, scope }) {
   </div>;
 }
 
+function ReportsPage({ scope }) {
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [report,setReport]=useState({students:0,teachers:0,classes:0,exams:0,results:0});
+
+  useEffect(()=>{
+    let live=true;
+    async function load(){
+      setBusy(true);setError('');
+      const tables=['students','teachers','classes','exams','exam_results'];
+      const responses=await Promise.all(tables.map(table=>{
+        let q=sb.from(table).select('id',{count:'exact',head:true}).eq('school_id',scope.school_id);
+        if(scope.branch_id)q=q.eq('branch_id',scope.branch_id);
+        return q;
+      }));
+      const failed=responses.find(result=>result.error);
+      if(!live)return;
+      if(failed){setError(failed.error.message);setBusy(false);return;}
+      setReport({
+        students:responses[0].count||0,
+        teachers:responses[1].count||0,
+        classes:responses[2].count||0,
+        exams:responses[3].count||0,
+        results:responses[4].count||0,
+      });
+      setBusy(false);
+    }
+    load().catch(e=>{if(live){setError(e.message||'Imeshindikana kupakia ripoti');setBusy(false);}});
+    return()=>{live=false;};
+  },[scope.school_id,scope.branch_id]);
+
+  function exportCsv(){
+    const rows=[
+      ['Takwimu','Thamani'],
+      ['Wanafunzi',report.students],
+      ['Walimu',report.teachers],
+      ['Madarasa',report.classes],
+      ['Mitihani',report.exams],
+      ['Matokeo',report.results],
+    ];
+    const csv=rows.map(row=>row.map(value=>`"${String(value).replaceAll('"','""')}"`).join(',')).join('\n');
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    const link=document.createElement('a');
+    link.href=url;link.download=`shulehub-ripoti-${new Date().toISOString().slice(0,10)}.csv`;
+    link.click();URL.revokeObjectURL(url);
+  }
+
+  return <div className="page-stack">
+    <div className="page-intro"><div><p className="eyebrow">RIPOTI ZA SHULE</p><h1>Ripoti na takwimu</h1><p>Taarifa za kurasa kutoka kwenye hifadhidata ya shule na tawi ulilopangiwa.</p></div><button className="primary-btn" disabled={busy} onClick={exportCsv}>Pakua CSV</button></div>
+    {error&&<div className="notice warning">{error}</div>}
+    <section className="students-stats-grid">
+      {[['Wanafunzi',report.students],['Walimu',report.teachers],['Madarasa',report.classes],['Mitihani',report.exams],['Matokeo',report.results]].map(([label,value])=><article className="students-stat-card" key={label}><div><b>{label}</b><strong>{busy?'—':value}</strong></div></article>)}
+    </section>
+  </div>;
+}
+
 function FeatureRoadmap({ active }) {
   const labels={
     'peramiho-assistance':['Peramiho Assistance','Msaada wa AI, historia ya mazungumzo, hatua zinazohitaji idhini na kumbukumbu za ukaguzi.'],
@@ -440,7 +496,7 @@ export default function App() {
         </div>
       </header>
       <main className="main-content">
-        {active==='dashboard'?<Dashboard school={school} scope={scope} onNavigate={setActive}/>:active==='students'?<StudentsDashboard db={sb} scope={scope}/>:pages[active]?<DataPage page={pages[active]} scope={scope}/>:<FeatureRoadmap active={active}/>}
+        {active==='dashboard'?<Dashboard school={school} scope={scope} onNavigate={setActive}/>:active==='students'?<StudentsDashboard db={sb} scope={scope}/>:active==='reports'?<ReportsPage scope={scope}/>:pages[active]?<DataPage page={pages[active]} scope={scope}/>:<FeatureRoadmap active={active}/>}
       </main>
       <footer className="app-footer">ShuleHub Secretary Portal · Taarifa zako zinalindwa kwa ruhusa za shule na tawi</footer>
     </div>

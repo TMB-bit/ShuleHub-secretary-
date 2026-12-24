@@ -6,4 +6,4 @@ Cloudflare Pages project: `shulehub-secretary`.
 
 GitHub Actions secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Usihifadhi siri kwenye source code.
 
-Hii ni foundation ya awali: Google OAuth na kusoma membership zimeunganishwa. Moduli za kazi bado zinahitaji kuhamishwa/kukamilishwa na kujaribiwa.
+Portal ya Secretary sasa ina data ya dashibodi, wanafunzi, walimu, madarasa, mitihani, matokeo na kipengele cha export ya ripoti. Operations zote zinafunga school_id na branch_id na zinategemea RLS ya Supabase.
