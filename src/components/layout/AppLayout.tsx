@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { schoolLogoUrl } from '../../lib/supabase'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 
@@ -20,6 +21,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const schoolName = staff?.school?.name || 'ShuleHub'
+  const branchName = staff?.branch?.name || ''
+  const logoUrl = schoolLogoUrl(staff?.school?.logo_path)
+
+  useEffect(() => {
+    document.title = `${schoolName} | Secretary Portal`
+  }, [schoolName])
   const branchName = staff?.branch?.name || 'Tawi la shule'
   const identity = staff?.username ? `@${staff.username}` : staff?.display_name || 'Secretary'
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -93,10 +100,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="relative p-5 flex items-center gap-3 border-b border-white/10">
         <div className="relative">
           <div className="absolute inset-0 bg-blue-400/30 rounded-full blur-lg"></div>
-          <img src="/logo.png" alt="Logo" className="relative w-11 h-11 object-contain drop-shadow-[0_0_12px_rgba(59,130,246,0.6)]" />
+          <img src={logoUrl} alt={`Nembo ya ${schoolName}`} className="relative w-11 h-11 object-contain drop-shadow-[0_0_12px_rgba(59,130,246,0.6)]" />
         </div>
         <div className="min-w-0">
           <h1 className="font-bold text-base leading-tight bg-gradient-to-r from-white via-blue-100 to-cyan-200 bg-clip-text text-transparent">{schoolName}</h1>
+           {branchName && <p className="text-xs text-slate-400 mt-0.5">{branchName}</p>}
           <p className="text-[10px] text-blue-300/80 uppercase tracking-widest font-semibold">Secretary Panel</p>
         </div>
       </div>
