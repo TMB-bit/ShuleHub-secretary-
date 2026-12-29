@@ -1,4 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
+  min-width: 320px;
+  min-height: 100vh;
   background-color: #f9fafb;
   color: #111827;
   font-family: 'Inter', system-ui, sans-serif;
@@ -6,6 +19,9 @@ body {
   padding: 0;
 }
 
+img, svg {
+  max-width: 100%;
+}
 
 /* Print only the Secretary payment receipt when requested. */
 @media print {
