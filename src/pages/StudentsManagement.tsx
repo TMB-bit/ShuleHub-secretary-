@@ -152,7 +152,7 @@ export default function StudentsManagement() {
         if (form.class_id && form.academic_year_id) {
           if (existing) {
             const { error: enrollmentError } = await supabase.from('student_enrollments')
-              .update({ class_id: form.class_id, academic_year_id: form.academic_year_id })
+              .update({ student_id: editing.id, class_id: form.class_id, academic_year_id: form.academic_year_id })
               .eq('id', existing.id)
             if (enrollmentError) throw enrollmentError
           } else {
