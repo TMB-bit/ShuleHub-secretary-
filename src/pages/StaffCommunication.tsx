@@ -1,320 +1,265 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 
-const SESSION_KEY = 'mwiseco_admin_session'
-
-type StaffTeacher = {
+type StaffPerson = {
   id: string
   full_name: string
-  subject?: string | null
-  role?: string | null
+  role?: string
+  teacher_id?: string | null
 }
-type StaffMessage = {
+type ConversationMember = {
+  staff_id: string
+  staff_accounts?: { display_name?: string; role?: string } | null
+}
+type Conversation = {
   id: string
-  sender_type: string
-  recipient_type: string
+  conversation_type: 'direct' | 'group' | string
+  title?: string | null
+  last_message?: { body?: string; created_at?: string } | null
+  last_message_at?: string | null
+  members?: ConversationMember[]
+}
+type ChatMessage = {
+  id: string
+  sender_staff_id: string
   body: string
   created_at: string
-  read_at?: string | null
+  edited_at?: string | null
+  deleted_at?: string | null
 }
-type StaffNotification = {
-  id: string
-  title: string
-  message: string
-  created_at: string
-  read_at?: string | null
-}
-
-function decodeKey(value: string) {
-  const padded = value + '='.repeat((4 - value.length % 4) % 4)
-  const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
-  return Uint8Array.from(raw, char => char.charCodeAt(0))
+type Props = {
+  staff: {
+    id: string
+    display_name?: string
+    school?: { name?: string }
+    branch?: { name?: string }
+  } | null
+  token: string
 }
 
-async function callStaff(action: string, extra: Record<string, unknown> = {}) {
-  const token = localStorage.getItem(SESSION_KEY) || ''
+async function callCommunication(action: string, payload: Record<string, unknown>, token: string) {
+  if (!token) throw new Error('Kikao cha mtumishi hakipo. Ingia tena.')
   const { data, error } = await supabase.functions.invoke('staff-communication', {
-    body: { action, token, ...extra },
+    body: { action, ...payload },
+    headers: { 'x-staff-token': token },
   })
-  if (error) throw new Error(error.message || 'Ombi halikufanikiwa.')
+  if (error) {
+    let message = error.message || 'Ombi la mawasiliano halikufanikiwa.'
+    try {
+      const response = error.context?.clone?.()
+      const body = response ? await response.json() : null
+      if (body?.error) message = body.error
+    } catch {}
+    throw new Error(message)
+  }
   if (data?.error) throw new Error(data.error)
   return data
 }
 
-export default function StaffCommunication() {
-  const [teachers, setTeachers] = useState<StaffTeacher[]>([])
-  const [selected, setSelected] = useState('')
-  const [messages, setMessages] = useState<StaffMessage[]>([])
-  const [notifications, setNotifications] = useState<StaffNotification[]>([])
+function titleFor(conversation: Conversation, currentStaffId: string) {
+  if (conversation.title) return conversation.title
+  const other = (conversation.members || []).find(member => member.staff_id !== currentStaffId)
+  return other?.staff_accounts?.display_name || 'Mazungumzo binafsi'
+}
+
+function timeLabel(value?: string | null) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('sw-TZ', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+export default function StaffCommunication({ staff, token }: Props) {
+  const [people, setPeople] = useState<StaffPerson[]>([])
+  const [conversations, setConversations] = useState<Conversation[]>([])
+  const [selectedId, setSelectedId] = useState('')
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  const [search, setSearch] = useState('')
+  const [showPeople, setShowPeople] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [pushEnabled, setPushEnabled] = useState(false)
-  const [pushNotice, setPushNotice] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const refresh = useCallback(async () => {
+    const [peopleData, conversationData] = await Promise.all([
+      callCommunication('list_people', {}, token),
+      callCommunication('list_conversations', {}, token),
+    ])
+    setPeople(peopleData.people || [])
+    const list: Conversation[] = (conversationData.conversations || []).map((item: Conversation) => ({
+      ...item,
+      display_title: titleFor(item, staff?.id || ''),
+    }))
+    setConversations(list)
+    return list
+  }, [token, staff?.id])
 
   useEffect(() => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
-    navigator.serviceWorker.ready
-      .then(registration => registration.pushManager.getSubscription())
-      .then(subscription => setPushEnabled(Boolean(subscription)))
-      .catch(() => setPushEnabled(false))
-  }, [])
+    let active = true
+    setLoading(true)
+    setError('')
+    refresh()
+      .then(list => {
+        if (active && !selectedId && list.length) setSelectedId(list[0].id)
+      })
+      .catch(err => { if (active) setError(err.message || 'Imeshindikana kupakia mawasiliano ya shule.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [refresh])
 
-  const loadTeachers = useCallback(async () => {
-    const result = await callStaff('staff_list_teachers')
-    const list: StaffTeacher[] = result.teachers || []
-    setTeachers(list)
-    if (!selected && list.length) setSelected(list[0].id)
-  }, [selected])
-
-  const loadMessages = useCallback(async () => {
-    if (!selected) {
+  useEffect(() => {
+    if (!selectedId) {
       setMessages([])
       return
     }
-    const result = await callStaff('staff_list_messages', { teacherProfileId: selected })
-    setMessages(result.messages || [])
-  }, [selected])
+    let active = true
+    callCommunication('list_messages', { conversation_id: selectedId, limit: 80 }, token)
+      .then(result => { if (active) setMessages(result.messages || []) })
+      .catch(err => { if (active) setError(err.message || 'Imeshindikana kupakia ujumbe.') })
+    return () => { active = false }
+  }, [selectedId, token])
 
-  const loadNotifications = useCallback(async () => {
-    const result = await callStaff('staff_list_notifications')
-    setNotifications(result.notifications || [])
-  }, [])
+  const filteredPeople = useMemo(() => people.filter(person =>
+    [person.full_name, person.role].join(' ').toLowerCase().includes(search.toLowerCase().trim())
+  ), [people, search])
 
-  useEffect(() => {
-    loadTeachers().catch(e => setError(e instanceof Error ? e.message : 'Imeshindikana kupakia walimu.'))
-    loadNotifications().catch(e => setError(e instanceof Error ? e.message : 'Imeshindikana kupakia taarifa.'))
-  }, [loadTeachers, loadNotifications])
+  const selected = conversations.find(item => item.id === selectedId) || null
 
-  useEffect(() => {
-    loadMessages().catch(e => setError(e instanceof Error ? e.message : 'Imeshindikana kupakia ujumbe.'))
-    const timer = window.setInterval(() => {
-      loadMessages().catch(() => undefined)
-      loadNotifications().catch(() => undefined)
-    }, 12000)
-    return () => window.clearInterval(timer)
-  }, [loadMessages, loadNotifications])
+  async function startConversation(person: StaffPerson) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await callCommunication('create_conversation', {
+        participant_staff_ids: [person.id],
+        conversation_type: 'direct',
+      }, token)
+      const conversationId = String(result.conversation_id || '')
+      if (!conversationId) throw new Error('Mazungumzo hayakuanzishwa. Jaribu tena.')
+      await refresh()
+      setSelectedId(conversationId)
+      setShowPeople(false)
+      setSearch('')
+      setNotice('Mazungumzo na ' + person.full_name + ' yamefunguliwa.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Imeshindikana kuanzisha mazungumzo.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selected || !draft.trim()) return
+    const value = draft.trim()
+    if (!selectedId || !value || busy) return
     setBusy(true)
     setError('')
+    setNotice('')
     try {
-      await callStaff('staff_send_message', { teacherProfileId: selected, message: draft.trim() })
+      const result = await callCommunication('send_message', {
+        conversation_id: selectedId,
+        body: value,
+      }, token)
+      if (result.message) setMessages(current => [...current, result.message])
       setDraft('')
-      await loadMessages()
-      await loadNotifications()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Imeshindikana kutuma ujumbe.')
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Imeshindikana kutuma ujumbe.')
     } finally {
       setBusy(false)
     }
   }
 
-  async function markRead(item: StaffMessage) {
-    try {
-      await callStaff('staff_mark_read', { messageId: item.id })
-      await loadMessages()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Imeshindikana kusasisha ujumbe.')
-    }
-  }
-
-  async function readNotification(item: StaffNotification) {
-    try {
-      await callStaff('staff_read_notification', { notificationId: item.id })
-      await loadNotifications()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Imeshindikana kusasisha taarifa.')
-    }
-  }
-
-  async function enablePush() {
-    setBusy(true)
-    setError('')
-    setPushNotice('')
-    try {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-        throw new Error('Kivinjari hiki hakitumii Push Notifications. Tumia Chrome kwenye Android.')
-      }
-      if (await Notification.requestPermission() !== 'granted') {
-        throw new Error('Ruhusa ya notifications haijatolewa. Iwashe kwenye mipangilio ya simu/kivinjari.')
-      }
-      const config = await callStaff('staff_push_config')
-      if (!config?.configured || !config?.publicKey) throw new Error('VAPID haijasanidiwa vizuri kwenye Supabase.')
-      const registration = await navigator.serviceWorker.ready
-      let subscription = await registration.pushManager.getSubscription()
-      if (subscription?.options?.applicationServerKey) {
-        const current = new Uint8Array(subscription.options.applicationServerKey)
-        let binary = ''
-        current.forEach(byte => { binary += String.fromCharCode(byte) })
-        const currentKey = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
-        if (currentKey !== config.publicKey) {
-          await subscription.unsubscribe()
-          subscription = null
-        }
-      }
-      if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: decodeKey(config.publicKey),
-        })
-      }
-      await callStaff('staff_push_subscribe', {
-        subscription: subscription.toJSON(),
-        userAgent: navigator.userAgent,
-      })
-      setPushEnabled(true)
-      setPushNotice('Usajili umehifadhiwa. Inatuma arifa ya majaribio…')
-      const test = await callStaff('staff_push_test')
-      setPushNotice(test.sent > 0 ? 'Arifa za simu zimewashwa na jaribio limefanikiwa.' : 'Usajili umehifadhiwa lakini jaribio halijathibitishwa.')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Imeshindikana kuwasha push.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function testPushAgain() {
-    setBusy(true)
-    setError('')
-    setPushNotice('')
-    try {
-      const result = await callStaff('staff_push_test')
-      setPushNotice(result.sent > 0 ? 'Arifa ya majaribio imetumwa kwenye kifaa hiki.' : 'Arifa haikutumwa.')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Jaribio la arifa limeshindwa.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function disablePush() {
-    setBusy(true)
-    setError('')
-    try {
-      const registration = await navigator.serviceWorker.ready
-      const subscription = await registration.pushManager.getSubscription()
-      if (subscription) {
-        await callStaff('staff_push_unsubscribe', { endpoint: subscription.endpoint })
-        await subscription.unsubscribe()
-      }
-      setPushEnabled(false)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Imeshindikana kuzima push.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const selectedTeacher = teachers.find(teacher => teacher.id === selected)
+  const schoolName = staff?.school?.name || 'ShuleHub'
+  const branchName = staff?.branch?.name || 'Tawi la shule'
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-6xl space-y-5">
-        <header className="rounded-2xl bg-slate-900 p-6 text-white">
-          <p className="text-xs font-bold uppercase tracking-widest text-blue-200">MWISECO Staff Network</p>
-          <h1 className="mt-2 text-2xl font-bold">Mawasiliano ya Walimu</h1>
-          <p className="mt-1 text-sm text-blue-100">Ujumbe wa moja kwa moja, taarifa na push notifications.</p>
+      <main className="mx-auto max-w-7xl space-y-5">
+        <header className="rounded-2xl bg-gradient-to-r from-slate-950 to-indigo-900 p-6 text-white">
+          <p className="text-xs font-bold uppercase tracking-widest text-indigo-200">{schoolName} · {branchName}</p>
+          <h1 className="mt-2 text-2xl font-bold">Mawasiliano ya Watumishi</h1>
+          <p className="mt-1 text-sm text-indigo-100">Wasiliana na walimu na watumishi walio kwenye shule na tawi hili.</p>
         </header>
 
-        {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+        {error && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</div>}
+        {notice && <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700" role="status">{notice}</div>}
 
-        <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 font-bold text-slate-900">Walimu</h2>
-            <div className="space-y-2">
-              {teachers.map(teacher => (
-                <button
-                  key={teacher.id}
-                  type="button"
-                  onClick={() => setSelected(teacher.id)}
-                  className="w-full rounded-xl border border-slate-200 p-3 text-left hover:bg-slate-50"
-                  aria-pressed={selected === teacher.id}
-                >
-                  <span className="block font-semibold text-slate-900">{teacher.full_name}</span>
-                  <span className="text-xs text-slate-500">{teacher.subject || teacher.role || 'Mwalimu'}</span>
+        <section className="grid min-h-[560px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-[300px_1fr]">
+          <aside className="border-b border-slate-200 md:border-b-0 md:border-r">
+            <div className="space-y-3 border-b border-slate-100 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-bold text-slate-900">Mazungumzo</h2>
+                <button type="button" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50" disabled={busy} onClick={() => { setShowPeople(value => !value); setSearch('') }}>
+                  {showPeople ? 'Rudi kwenye chat' : 'Ujumbe mpya'}
                 </button>
-              ))}
-              {!teachers.length ? <p className="text-sm text-slate-500">Hakuna akaunti hai za walimu.</p> : null}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-bold text-slate-900">{selectedTeacher?.full_name || 'Chagua mwalimu'}</h2>
-                <p className="text-xs text-slate-500">Mazungumzo ya Secretary na Teacher</p>
               </div>
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">{messages.length} ujumbe</span>
+              <button type="button" onClick={() => refresh().catch(err => setError(err.message))} className="text-xs font-semibold text-indigo-700">↻ Sasisha orodha</button>
             </div>
 
-            <div className="max-h-[440px] min-h-[180px] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" aria-live="polite">
-              {messages.map(item => (
-                <article key={item.id} className="max-w-[88%] rounded-xl border border-slate-200 bg-white p-3">
-                  <p className="mb-1 text-xs font-bold text-slate-600">{item.sender_type === 'secretary' ? 'Secretary' : selectedTeacher?.full_name}</p>
-                  <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{item.body}</p>
-                  <div className="mt-2 flex items-center justify-between gap-3 text-[10px] text-slate-500">
-                    <span>{new Date(item.created_at).toLocaleString('sw-TZ')}</span>
-                    {item.recipient_type === 'secretary' && !item.read_at ? (
-                      <button type="button" onClick={() => markRead(item)} className="font-semibold text-blue-700">Weka imesomwa</button>
-                    ) : null}
-                  </div>
-                </article>
-              ))}
-              {!messages.length ? <p className="py-12 text-center text-sm text-slate-500">Hakuna mazungumzo bado.</p> : null}
-            </div>
-
-            <form onSubmit={sendMessage} className="mt-4 space-y-3">
-              <textarea
-                value={draft}
-                onChange={event => setDraft(event.target.value)}
-                maxLength={4000}
-                rows={3}
-                required
-                disabled={!selected}
-                placeholder="Andika ujumbe kwa mwalimu..."
-                className="w-full rounded-xl border border-slate-300 p-3 text-sm focus:border-blue-500 focus:outline-none"
-              />
-              <button type="submit" disabled={busy || !selected || !draft.trim()} className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-                {busy ? 'Inatuma...' : 'Tuma ujumbe'}
-              </button>
-            </form>
-          </section>
-        </div>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-bold text-slate-900">Taarifa za Walimu</h2>
-              <p className="text-xs text-slate-500">Ujumbe na taarifa za maendeleo ya kazi.</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {pushEnabled ? <button type="button" disabled={busy} onClick={testPushAgain} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">Jaribu notification</button> : null}
-              <button type="button" disabled={busy} onClick={pushEnabled ? disablePush : enablePush} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
-                {pushEnabled ? 'Zima Push' : 'Washa Push Notifications'}
-              </button>
-            </div>
-          </div>
-          {pushNotice ? <p className="mb-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{pushNotice}</p> : null}
-          <div className="space-y-2">
-            {notifications.map(item => (
-              <article key={item.id} className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                <div>
-                  <strong className="text-sm text-slate-900">{item.title}</strong>
-                  <p className="text-sm text-slate-600">{item.message}</p>
-                  <small className="text-xs text-slate-400">{new Date(item.created_at).toLocaleString('sw-TZ')}</small>
+            {showPeople ? (
+              <div className="p-3">
+                <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Tafuta mtumishi..." className="mb-3 w-full rounded-lg border border-slate-200 p-2.5 text-sm" />
+                <div className="space-y-1">
+                  {filteredPeople.map(person => (
+                    <button key={person.id} type="button" disabled={busy} onClick={() => startConversation(person)} className="flex w-full items-center justify-between gap-2 rounded-xl p-3 text-left hover:bg-slate-50 disabled:opacity-50">
+                      <span><b className="block text-sm text-slate-800">{person.full_name}</b><small className="text-slate-500">{person.role || 'Mtumishi'}</small></span>
+                      <span className="text-indigo-600">›</span>
+                    </button>
+                  ))}
+                  {!filteredPeople.length && <p className="p-3 text-sm text-slate-500">Hakuna watumishi wengine kwenye tawi hili.</p>}
                 </div>
-                {!item.read_at ? <button type="button" onClick={() => readNotification(item)} className="text-xs font-semibold text-blue-700">Soma</button> : null}
-              </article>
-            ))}
-            {!notifications.length ? <p className="text-sm text-slate-500">Hakuna taarifa mpya.</p> : null}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {loading ? <p className="p-4 text-sm text-slate-500">Inapakia mazungumzo…</p> : conversations.map(conversation => (
+                  <button key={conversation.id} type="button" onClick={() => setSelectedId(conversation.id)} className={'w-full p-4 text-left hover:bg-slate-50 ' + (selectedId === conversation.id ? 'bg-indigo-50' : '')}>
+                    <b className="block text-sm text-slate-900">{titleFor(conversation, staff?.id || '')}</b>
+                    <span className="mt-1 block truncate text-xs text-slate-500">{conversation.last_message?.body || (conversation.conversation_type === 'group' ? 'Kundi la watumishi' : 'Anza mazungumzo')}</span>
+                    <small className="mt-1 block text-[11px] text-slate-400">{timeLabel(conversation.last_message?.created_at || conversation.last_message_at)}</small>
+                  </button>
+                ))}
+                {!loading && !conversations.length && <p className="p-4 text-sm text-slate-500">Bado hakuna mazungumzo. Chagua “Ujumbe mpya” kuwasiliana na mtumishi.</p>}
+              </div>
+            )}
+          </aside>
+
+          <div className="flex min-h-[520px] flex-col">
+            {selected ? (
+              <>
+                <div className="border-b border-slate-100 p-4">
+                  <h2 className="font-bold text-slate-900">{titleFor(selected, staff?.id || '')}</h2>
+                  <p className="text-xs text-slate-500">{selected.conversation_type === 'group' ? 'Kundi la watumishi' : 'Mazungumzo binafsi ya shule'}</p>
+                </div>
+                <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4">
+                  {messages.map(message => {
+                    const own = message.sender_staff_id === staff?.id
+                    const senderName = own ? (staff?.display_name || 'Mimi') : (people.find(person => person.id === message.sender_staff_id)?.full_name || 'Mtumishi')
+                    return <div key={message.id} className={'max-w-[85%] rounded-2xl p-3 ' + (own ? 'ml-auto bg-indigo-600 text-white' : 'bg-white text-slate-800 shadow-sm')}>
+                      {!own && <small className="mb-1 block font-bold">{senderName}</small>}
+                      <p className="whitespace-pre-wrap break-words text-sm">{message.deleted_at ? 'Ujumbe umefutwa.' : message.body}</p>
+                      <small className={'mt-1 block text-right text-[10px] ' + (own ? 'text-indigo-100' : 'text-slate-400')}>{timeLabel(message.created_at)}</small>
+                    </div>
+                  })}
+                  {!messages.length && <p className="text-center text-sm text-slate-500">Tuma ujumbe wa kwanza kwenye mazungumzo haya.</p>}
+                </div>
+                <form onSubmit={sendMessage} className="flex gap-2 border-t border-slate-100 p-3">
+                  <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={4000} rows={2} placeholder="Andika ujumbe..." className="min-w-0 flex-1 resize-y rounded-xl border border-slate-200 p-3 text-sm" />
+                  <button disabled={busy || !draft.trim()} className="self-end rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Inatuma…' : 'Tuma'}</button>
+                </form>
+              </>
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-8 text-center">
+                <div><div className="text-4xl">✉</div><h2 className="mt-3 font-bold text-slate-900">Mawasiliano ya Watumishi</h2><p className="mt-1 text-sm text-slate-500">Chagua mazungumzo au anzisha ujumbe mpya kwa mtumishi wa shule hii.</p></div>
+              </div>
+            )}
           </div>
         </section>
-      </div>
+      </main>
     </AppLayout>
   )
 }
