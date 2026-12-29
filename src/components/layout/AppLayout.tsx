@@ -21,7 +21,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const schoolName = staff?.school?.name || 'ShuleHub'
-  const branchName = staff?.branch?.name || ''
   const logoUrl = schoolLogoUrl(staff?.school?.logo_path)
 
   useEffect(() => {
@@ -46,12 +45,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       label: 'Menyu Kuu',
       items: [
         { name: 'Dashibodi', path: '/dashboard', icon: Icons.dashboard },
-        { name: 'Peramiho Assistance', path: '/dashboard/peramiho-assistance', icon: Icons.messages },
         { name: 'Matangazo', path: '/dashboard/announcements', icon: Icons.announcements },
         { name: 'Matukio', path: '/dashboard/events', icon: Icons.events },
         { name: 'Maktaba', path: '/dashboard/library', icon: Icons.library },
         { name: 'Ujumbe wa Wageni', path: '/dashboard/messages', icon: Icons.messages },
-        { name: 'Mawasiliano ya Walimu', path: '/dashboard/staff-communication', icon: Icons.messages },
+        { name: 'Mawasiliano ya Watumishi', path: '/dashboard/staff-communication', icon: Icons.messages },
       ]
     },
     {
@@ -68,7 +66,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     {
       label: 'Usimamizi',
       items: [
-        { name: 'Malipo na Subscription', path: '/dashboard/payments', icon: Icons.results },
         { name: 'Matokeo', path: '/dashboard/results', icon: Icons.results },
         { name: 'Vituo vya Mitihani', path: '/dashboard/exam-centres', icon: Icons.results },
         { name: 'Academic Analytics', path: '/dashboard/academic-analytics', icon: Icons.reports },
@@ -129,7 +126,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <div id={groupId} hidden={!isExpanded} className="mt-1 space-y-1">
                 {group.items.map((item) => {
                   const isActive = location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(`${item.path}/`))
-                  const isAlwaysAvailable = item.path === '/dashboard' || item.path === '/dashboard/payments'
+                  const isAlwaysAvailable = item.path === '/dashboard'
                   const isLocked = !hasActiveSubscription && !isAlwaysAvailable
                   const itemClass = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${isLocked ? 'cursor-not-allowed text-blue-200/35 opacity-60' : isActive ? 'bg-blue-500/20 text-white ring-1 ring-inset ring-blue-400/30 shadow-sm shadow-blue-950/30' : 'text-blue-100/75 hover:bg-white/[0.07] hover:text-white'}`
                   const itemContent = (
