@@ -5,7 +5,6 @@ import { useAuth } from './hooks/useAuth'
 const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const PaymentsPage = lazy(() => import('./pages/Payments'))
-const PeramihoAssistance = lazy(() => import('./pages/PeramihoAssistance'))
 const AnnouncementsList = lazy(() => import('./pages/announcements/AnnouncementsList'))
 const EventsList = lazy(() => import('./pages/events/EventsList'))
 const LibraryList = lazy(() => import('./pages/library/LibraryList'))
@@ -73,7 +72,6 @@ export default function App() {
           <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
           <Route path="/dashboard" element={isLoggedIn ? <Dashboard hasActiveSubscription={hasActiveSubscription} /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/payments" element={isLoggedIn ? <PaymentsPage /> : <Navigate to="/login" replace />} />
-          <Route path="/dashboard/peramiho-assistance" element={canUseDashboard ? <PeramihoAssistance /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/announcements" element={canUseDashboard ? <AnnouncementsList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/events" element={canUseDashboard ? <EventsList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/library" element={canUseDashboard ? <LibraryList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
