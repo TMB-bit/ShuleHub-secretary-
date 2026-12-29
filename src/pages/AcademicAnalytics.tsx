@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 
 type ResultRow = { id:string; student_number:string; student_name:string; form:string; year:string; exam_type:string; sex:string|null; division:string|null; total_average:number|null; subjects:Record<string,unknown>|null }
 const pct=(n:number,d:number)=>d?Math.round(n/d*100):0
-export default function AcademicAnalytics(){
+export default function AcademicAnalytics({staff}:{staff?:{school?:{name?:string}}}){
  const [rows,setRows]=useState<ResultRow[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
  const [year,setYear]=useState(''),[form,setForm]=useState(''),[exam,setExam]=useState('')
   useEffect(()=>{
@@ -54,7 +54,7 @@ export default function AcademicAnalytics(){
    }).sort((a,b)=>a.rate-b.rate)
   },[filtered])
  return <AppLayout><div className="mx-auto max-w-7xl space-y-5">
- <header className="rounded-2xl bg-gradient-to-r from-slate-950 to-indigo-900 p-6 text-white"><p className="text-xs uppercase tracking-widest text-indigo-200">MWISECO · Academic Intelligence</p><h1 className="mt-2 text-2xl font-bold">Academic Analytics</h1><p className="mt-1 text-sm text-indigo-100">Uchambuzi wa matokeo ya shule kwa mwaka, kidato, mtihani na somo.</p></header>
+ <header className="rounded-2xl bg-gradient-to-r from-slate-950 to-indigo-900 p-6 text-white"><p className="text-xs uppercase tracking-widest text-indigo-200">{staff?.school?.name || 'ShuleHub'} · Academic Intelligence</p><h1 className="mt-2 text-2xl font-bold">Academic Analytics</h1><p className="mt-1 text-sm text-indigo-100">Uchambuzi wa matokeo ya shule kwa mwaka, kidato, mtihani na somo.</p></header>
  <section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm sm:grid-cols-3"><label className="text-sm font-semibold">Mwaka<select className="mt-1 w-full rounded-lg border p-2.5" value={year} onChange={e=>setYear(e.target.value)}><option value="">Miaka yote</option>{years.map(v=><option key={v}>{v}</option>)}</select></label><label className="text-sm font-semibold">Kidato<select className="mt-1 w-full rounded-lg border p-2.5" value={form} onChange={e=>setForm(e.target.value)}><option value="">Vidato vyote</option>{forms.map(v=><option key={v}>{v}</option>)}</select></label><label className="text-sm font-semibold">Mtihani<select className="mt-1 w-full rounded-lg border p-2.5" value={exam} onChange={e=>setExam(e.target.value)}><option value="">Mitihani yote</option>{exams.map(v=><option key={v}>{v}</option>)}</select></label></section>
  {error&&<p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
  {loading?<p className="rounded-xl border bg-white p-6">Inapakia uchambuzi…</p>:<><section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Rekodi za wanafunzi',stats.total],['Waliopita',stats.passed],['Pass rate',stats.passRate+'%'],['Wastani wa jumla',stats.average]].map(([k,v])=><div key={String(k)} className="rounded-2xl border bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{k}</p><p className="mt-2 text-3xl font-bold text-slate-900">{v}</p></div>)}</section>
