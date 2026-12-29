@@ -97,9 +97,9 @@ export default function AnnouncementsList() {
       form.append('action', 'upload')
       form.append('project', 'announcements')
       form.append('file', announcementFile)
-      const { data, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', { body: form })
+      const { data, error: uploadError } = await supabase.functions.invoke('staff-media', { body: form })
       if (uploadError || !data?.url) {
-        showToast('Kosa la kupakia faili: ' + (uploadError?.message || data?.error || 'Uploadcare error'), 'error')
+        showToast('Kosa la kupakia faili: ' + (uploadError?.message || data?.error || 'Storage error'), 'error')
         setIsSaving(false)
         return
       }
