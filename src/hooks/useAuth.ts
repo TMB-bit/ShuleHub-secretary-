@@ -1,170 +1,158 @@
 import { useState, useEffect, useCallback } from 'react'
 
-const SESSION_KEY = 'mwiseco_admin_session'
-const AWAY_SINCE_KEY = 'mwiseco_away_since'
-const AWAY_TIMEOUT_MS = 15 * 60 * 1000
+const SESSION_KEY = 'shulehub_secretary_session'
 const API_URL = import.meta.env.VITE_SUPABASE_URL
-const API_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+const API_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 
-async function authRequest(body: Record<string, unknown>) {
-  const response = await fetch(`${API_URL}/functions/v1/mwiseco-admin-api`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: API_KEY,
-    },
-    body: JSON.stringify(body),
-    cache: 'no-store',
-  })
-
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result?.error || 'Imeshindikana kuthibitisha akaunti')
-  return result
+type Staff = {
+  id: string
+  school_id: string
+  branch_id: string
+  role: string
+  username: string
+  display_name: string
+  school?: { name?: string; status?: string; trial_ends_at?: string; logo_path?: string }
+  branch?: { name?: string }
 }
 
-function clearLegacySession() {
-  localStorage.removeItem('mwiseco_secretary')
-  localStorage.removeItem('mwiseco_email')
-  localStorage.removeItem('mwiseco_last_active')
+type AuthResult = { staff: Staff; token?: string }
+
+async function staffAuth(action: string, payload: Record<string, unknown> = {}, token?: string): Promise<AuthResult> {
+  if (!API_URL || !API_KEY) throw new Error('Mipangilio ya Supabase haijakamilika.')
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    apikey: API_KEY,
+    Authorization: `Bearer ${API_KEY}`,
+  }
+  if (token) headers['x-staff-token'] = token
+  const response = await fetch(`${API_URL}/functions/v1/staff-auth`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ action, portal_role: 'secretary', ...payload }),
+    cache: 'no-store',
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok || result?.error) throw new Error(result?.error || 'Imeshindikana kuthibitisha akaunti.')
+  return result as AuthResult
+}
+
+function readSession(): { token: string; staff: Staff } | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')
+    if (!value?.token || !value?.staff) return null
+    return value
+  } catch {
+    return null
+  }
+}
+
+function hasValidSchoolAccess(staff?: Staff | null) {
+  if (!staff?.school) return false
+  if (staff.school.status === 'active') return true
+  if (staff.school.status !== 'trial') return false
+  return !staff.school.trial_ends_at || new Date(staff.school.trial_ends_at).getTime() > Date.now()
 }
 
 export function useAuth() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false)
+  const [staff, setStaff] = useState<Staff | null>(null)
   const [loading, setLoading] = useState(true)
 
   const endSession = useCallback(async () => {
-    const token = localStorage.getItem(SESSION_KEY)
+    const current = readSession()
     try {
-      if (token) await authRequest({ action: 'logout', token })
+      if (current?.token) await staffAuth('logout', {}, current.token)
     } catch {
-      // Clear local state even if the network is unavailable.
+      // Remove local access even when the network is unavailable.
     } finally {
       localStorage.removeItem(SESSION_KEY)
-      localStorage.removeItem(AWAY_SINCE_KEY)
-      clearLegacySession()
+      setStaff(null)
       setIsLoggedIn(false)
+      setHasActiveSubscription(false)
     }
   }, [])
 
   useEffect(() => {
     let active = true
-
-    const checkAuth = async () => {
-      clearLegacySession()
-      const token = localStorage.getItem(SESSION_KEY)
-      if (!token) {
-        if (active) {
-          setIsLoggedIn(false)
-          setLoading(false)
-        }
+    const restore = async () => {
+      const current = readSession()
+      if (!current) {
+        if (active) setLoading(false)
         return
       }
-
-      const awaySince = Number(localStorage.getItem(AWAY_SINCE_KEY) || 0)
-      if (awaySince && Date.now() - awaySince >= AWAY_TIMEOUT_MS) {
-        localStorage.removeItem(SESSION_KEY)
-        localStorage.removeItem(AWAY_SINCE_KEY)
-        if (active) {
-          setIsLoggedIn(false)
-          setLoading(false)
-        }
-        return
-      }
-
       try {
-        await authRequest({ action: 'verify', token })
-        const billing = await authRequest({ action: 'billing_status', token }).catch(() => ({ active: false }))
-        if (active) setHasActiveSubscription(billing.active === true)
-        if (awaySince) localStorage.removeItem(AWAY_SINCE_KEY)
-        if (active) setIsLoggedIn(true)
+        const verified = await staffAuth('session', {}, current.token)
+        if (!verified.staff || verified.staff.role !== 'secretary') throw new Error('Akaunti hii si ya Secretary.')
+        const next = { token: current.token, staff: verified.staff }
+        localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+        if (active) {
+          setStaff(verified.staff)
+          setIsLoggedIn(true)
+          setHasActiveSubscription(hasValidSchoolAccess(verified.staff))
+        }
       } catch {
         localStorage.removeItem(SESSION_KEY)
-        localStorage.removeItem(AWAY_SINCE_KEY)
-        if (active) { setIsLoggedIn(false); setHasActiveSubscription(false) }
+        if (active) {
+          setStaff(null)
+          setIsLoggedIn(false)
+          setHasActiveSubscription(false)
+        }
       } finally {
         if (active) setLoading(false)
       }
     }
-
-    void checkAuth()
+    void restore()
     return () => { active = false }
   }, [])
 
   useEffect(() => {
     if (!isLoggedIn) return
-
-    const verifySession = async () => {
-      const token = localStorage.getItem(SESSION_KEY)
-      if (!token) {
+    const verify = async () => {
+      const current = readSession()
+      if (!current) {
         setIsLoggedIn(false)
+        setStaff(null)
+        setHasActiveSubscription(false)
         return
       }
       try {
-        await authRequest({ action: 'verify', token })
-        const billing = await authRequest({ action: 'billing_status', token }).catch(() => ({ active: false }))
-        setHasActiveSubscription(billing.active === true)
+        const result = await staffAuth('session', {}, current.token)
+        setStaff(result.staff)
+        setHasActiveSubscription(hasValidSchoolAccess(result.staff))
       } catch {
         localStorage.removeItem(SESSION_KEY)
-        localStorage.removeItem(AWAY_SINCE_KEY)
         setIsLoggedIn(false)
+        setStaff(null)
         setHasActiveSubscription(false)
       }
     }
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        if (!localStorage.getItem(AWAY_SINCE_KEY)) {
-          localStorage.setItem(AWAY_SINCE_KEY, String(Date.now()))
-        }
-        return
-      }
-
-      const awaySince = Number(localStorage.getItem(AWAY_SINCE_KEY) || 0)
-      if (awaySince && Date.now() - awaySince >= AWAY_TIMEOUT_MS) {
-        void endSession()
-        return
-      }
-
-      localStorage.removeItem(AWAY_SINCE_KEY)
-      void verifySession()
-    }
-
-    const handlePageHide = () => {
-      if (!localStorage.getItem(AWAY_SINCE_KEY)) {
-        localStorage.setItem(AWAY_SINCE_KEY, String(Date.now()))
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    window.addEventListener('pagehide', handlePageHide)
-
     const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void verifySession()
-    }, 30_000)
-
+      if (document.visibilityState === 'visible') void verify()
+    }, 30000)
+    const onVisibility = () => { if (document.visibilityState === 'visible') void verify() }
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      window.removeEventListener('pagehide', handlePageHide)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [isLoggedIn, endSession])
+  }, [isLoggedIn])
 
-  const signIn = async (email: string, password: string) => {
-    const result = await authRequest({ action: 'login', email, password })
-    if (!result?.token) throw new Error('Seva haikuanzisha kikao salama')
-    localStorage.setItem(SESSION_KEY, result.token)
-    localStorage.removeItem(AWAY_SINCE_KEY)
-    clearLegacySession()
-    localStorage.setItem('mwiseco_last_active', String(Date.now()))
-    const billing = await authRequest({ action: 'billing_status', token: result.token }).catch(() => ({ active: false }))
-    setHasActiveSubscription(billing.active === true)
+  const signIn = async (schoolCode: string, username: string, password: string) => {
+    const result = await staffAuth('login', {
+      school_code: schoolCode.trim().toLowerCase(),
+      username: username.trim().toLowerCase(),
+      password,
+    })
+    if (!result?.token || !result?.staff) throw new Error('Seva haikuanzisha kikao salama.')
+    if (result.staff.role !== 'secretary') throw new Error('Akaunti hii si ya Secretary.')
+    const next = { token: result.token, staff: result.staff }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+    setStaff(result.staff)
     setIsLoggedIn(true)
+    setHasActiveSubscription(hasValidSchoolAccess(result.staff))
   }
 
-  const signOut = async () => {
-    await endSession()
-  }
-
-  return { isLoggedIn, hasActiveSubscription, loading, signIn, signOut }
+  const signOut = async () => { await endSession() }
+  return { isLoggedIn, hasActiveSubscription, staff, loading, signIn, signOut }
 }
