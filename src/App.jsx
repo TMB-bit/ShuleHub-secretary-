@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+<<<<<<< HEAD
 import { createStaffClient, staffAuthCall, STAFF_TOKEN_KEY, makeStaffSession, makeStaffMembership } from './staffClient.js';
+=======
+import { createClient } from '@supabase/supabase-js';
+import Intro from './Intro.jsx';
+>>>>>>> cdec585 (Hamisha src kutoka mwiseco-secretary)
 import './style.css';
 import StudentsDashboard from './StudentsDashboard.jsx';
 import IntroScreen from './components/Intro/IntroScreen.jsx';
@@ -270,15 +275,6 @@ function DataPage({ page, scope }) {
   const [formBranch,setFormBranch]=useState(scope.branch_id||'');
   const fields=editorFields[page.table]||null;
 
-  async function loadRows(){
-    setLoading(true);setError('');
-    let q=sb.from(page.table).select('*').eq('school_id',scope.school_id).limit(250);
-    if(scope.branch_id) q=q.eq('branch_id',scope.branch_id);
-    const result=await q;
-    if(result.error){setError(result.error.message);setRows([]);}
-    else setRows(result.data||[]);
-    setLoading(false);
-  }
   useEffect(()=>{
     let live=true;
     async function load(){
@@ -430,6 +426,7 @@ function FeatureRoadmap({ active }) {
 
 
 export default function App() {
+  const [introDone,setIntroDone]=useState(false);
   const [session,setSession]=useState(null);
   const [memberships,setMemberships]=useState([]);
   const [activeMembership,setActiveMembership]=useState('');
@@ -490,6 +487,7 @@ export default function App() {
     return ()=>{live=false;};
   },[membership?.school_id]);
   const currentLabel=menuGroups.flatMap(g=>g.items).find(([,key])=>key===active)?.[0]||pages[active]?.title||active;
+  if(!introDone)return <Intro onEnter={()=>setIntroDone(true)}/>;
   if(!sb)return <div className="config-error"><h1>Mipangilio haijakamilika</h1><p>Weka VITE_SUPABASE_URL na VITE_SUPABASE_PUBLISHABLE_KEY kwenye GitHub Actions secrets.</p></div>;
   if(!session)return <Login onLogin={login}/>;
   if(busy)return <div className="loading-screen"><div className="loading-mark">S</div><p>Inapakia taarifa za akaunti…</p></div>;

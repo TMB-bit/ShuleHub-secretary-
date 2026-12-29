@@ -1,6 +1,12 @@
+<<<<<<< HEAD
 node_modules
 dist
 .env
 .env.*
 !.env.example
 *.log
+=======
+.env.local
+.env
+>>>>>>> cdec585 (Hamisha src kutoka mwiseco-secretary)
+node_modules/
