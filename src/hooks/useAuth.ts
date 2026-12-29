@@ -131,6 +131,7 @@ export function useAuth() {
         localStorage.removeItem(SESSION_KEY)
         setIsLoggedIn(false)
         setStaff(null)
+        setSessionToken('')
         setHasActiveSubscription(false)
       }
     }
