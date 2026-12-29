@@ -18,5 +18,10 @@
     "recharts": "^3.11.3",
     "vite": "^6.3.5",
     "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17",
+    "postcss": "^8.5.6",
+    "autoprefixer": "^10.4.21"
   }
 }
