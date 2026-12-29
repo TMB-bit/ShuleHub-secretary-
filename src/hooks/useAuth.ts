@@ -9,7 +9,8 @@ type Staff = {
   school_id: string
   branch_id: string
   role: string
-  username: string
+  login_number: number | string
+  username?: string | null
   display_name: string
   school?: { name?: string; status?: string; trial_ends_at?: string; logo_path?: string }
   branch?: { name?: string }
@@ -138,10 +139,9 @@ export function useAuth() {
     }
   }, [isLoggedIn])
 
-  const signIn = async (schoolCode: string, username: string, password: string) => {
+  const signIn = async (loginNumber: string, password: string) => {
     const result = await staffAuth('login', {
-      school_code: schoolCode.trim().toLowerCase(),
-      username: username.trim().toLowerCase(),
+      login_number: loginNumber.trim(),
       password,
     })
     if (!result?.token || !result?.staff) throw new Error('Seva haikuanzisha kikao salama.')
