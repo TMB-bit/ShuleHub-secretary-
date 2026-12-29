@@ -103,12 +103,12 @@ function downloadJson(data: unknown, fileName: string) {
 }
 
 function validateBackup(value: unknown): BackupDocument {
-  if (!isRecord(value) || value.product !== 'MWISECO Secretary' ||
+  if (!isRecord(value) || !['ShuleHub Secretary', 'MWISECO Secretary'].includes(String(value.product || '')) ||
       value.format_version !== 2 || value.backup_type !== 'school-data-merge-backup' ||
       !isRecord(value.tables) || !isRecord(value.table_counts) ||
       !Array.isArray(value.included_tables) || typeof value.checksum_sha256 !== 'string' ||
       typeof value.created_at !== 'string' || !Number.isFinite(Date.parse(value.created_at))) {
-    throw new Error('Faili si backup halali ya Mwiseco Secretary au toleo lake halitumiki.')
+    throw new Error('Faili si backup halali ya ShuleHub Secretary au toleo lake halitumiki.')
   }
 
   const included = value.included_tables
@@ -206,7 +206,7 @@ export default function BackupPage() {
       }
 
       const backup: Omit<BackupDocument, 'checksum_sha256'> & { checksum_sha256?: string } = {
-        product: 'MWISECO Secretary',
+        product: 'ShuleHub Secretary',
         format_version: 2,
         backup_type: 'school-data-merge-backup',
         created_at: new Date().toISOString(),
@@ -219,7 +219,7 @@ export default function BackupPage() {
       backup.checksum_sha256 = await checksumTables(tables)
 
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-      downloadJson(backup, 'mwiseco-secretary-backup-' + stamp + '.json')
+      downloadJson(backup, 'shulehub-secretary-backup-' + stamp + '.json')
       setBackupHistory(prev => [new Date().toLocaleString('sw-TZ'), ...prev].slice(0, 10))
       setMessage('Backup imekamilika: ' + totalRows.toLocaleString() + ' rekodi kutoka majedwali ' + BACKUP_TABLES.length + '. Faili limepakuliwa kwenye kifaa chako.')
     } catch (error) {
@@ -331,7 +331,7 @@ export default function BackupPage() {
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Rejesha Backup</h2>
-          <p className="text-sm text-slate-500">Chagua faili la JSON lililotengenezwa na Mwiseco Secretary.</p>
+          <p className="text-sm text-slate-500">Chagua faili la JSON la backup ya ShuleHub Secretary. Backup za zamani zinaweza kuingizwa pia.</p>
         </div>
         <input
           ref={fileInputRef}
