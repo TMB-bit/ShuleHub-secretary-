@@ -58,6 +58,7 @@ export function useAuth() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [hasActiveSubscription, setHasActiveSubscription] = useState(false)
   const [staff, setStaff] = useState<Staff | null>(null)
+  const [sessionToken, setSessionToken] = useState('')
   const [loading, setLoading] = useState(true)
 
   const endSession = useCallback(async () => {
@@ -69,6 +70,7 @@ export function useAuth() {
     } finally {
       localStorage.removeItem(SESSION_KEY)
       setStaff(null)
+      setSessionToken('')
       setIsLoggedIn(false)
       setHasActiveSubscription(false)
     }
@@ -89,6 +91,7 @@ export function useAuth() {
         localStorage.setItem(SESSION_KEY, JSON.stringify(next))
         if (active) {
           setStaff(verified.staff)
+          setSessionToken(current.token)
           setIsLoggedIn(true)
           setHasActiveSubscription(hasValidSchoolAccess(verified.staff))
         }
@@ -96,6 +99,7 @@ export function useAuth() {
         localStorage.removeItem(SESSION_KEY)
         if (active) {
           setStaff(null)
+          setSessionToken('')
           setIsLoggedIn(false)
           setHasActiveSubscription(false)
         }
@@ -114,17 +118,20 @@ export function useAuth() {
       if (!current) {
         setIsLoggedIn(false)
         setStaff(null)
+        setSessionToken('')
         setHasActiveSubscription(false)
         return
       }
       try {
         const result = await staffAuth('session', {}, current.token)
         setStaff(result.staff)
+        setSessionToken(current.token)
         setHasActiveSubscription(hasValidSchoolAccess(result.staff))
       } catch {
         localStorage.removeItem(SESSION_KEY)
         setIsLoggedIn(false)
         setStaff(null)
+        setSessionToken('')
         setHasActiveSubscription(false)
       }
     }
@@ -149,10 +156,11 @@ export function useAuth() {
     const next = { token: result.token, staff: result.staff }
     localStorage.setItem(SESSION_KEY, JSON.stringify(next))
     setStaff(result.staff)
+    setSessionToken(result.token)
     setIsLoggedIn(true)
     setHasActiveSubscription(hasValidSchoolAccess(result.staff))
   }
 
   const signOut = async () => { await endSession() }
-  return { isLoggedIn, hasActiveSubscription, staff, loading, signIn, signOut }
+  return { isLoggedIn, hasActiveSubscription, staff, token: sessionToken, loading, signIn, signOut }
 }

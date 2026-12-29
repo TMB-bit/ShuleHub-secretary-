@@ -180,7 +180,7 @@ export default function SettingsForm() {
                     onChange={handleChange} 
                     required 
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 focus:bg-white outline-none text-sm text-slate-800 transition-all" 
-                    placeholder="Mwisho wa Shamba Secondary School"
+                    placeholder="Jina rasmi la shule"
                   />
                 </div>
                 <div>

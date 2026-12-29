@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { schoolLogoUrl } from '../../lib/supabase'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 
@@ -20,6 +21,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const schoolName = staff?.school?.name || 'ShuleHub'
+  const logoUrl = schoolLogoUrl(staff?.school?.logo_path)
+
+  useEffect(() => {
+    document.title = `${schoolName} | Secretary Portal`
+  }, [schoolName])
   const branchName = staff?.branch?.name || 'Tawi la shule'
   const identity = staff?.username ? `@${staff.username}` : staff?.display_name || 'Secretary'
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -39,18 +45,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       label: 'Menyu Kuu',
       items: [
         { name: 'Dashibodi', path: '/dashboard', icon: Icons.dashboard },
-        { name: 'Peramiho Assistance', path: '/dashboard/peramiho-assistance', icon: Icons.messages },
         { name: 'Matangazo', path: '/dashboard/announcements', icon: Icons.announcements },
         { name: 'Matukio', path: '/dashboard/events', icon: Icons.events },
         { name: 'Maktaba', path: '/dashboard/library', icon: Icons.library },
-        { name: 'Ujumbe wa Wageni', path: '/dashboard/messages', icon: Icons.messages },
-        { name: 'Mawasiliano ya Walimu', path: '/dashboard/staff-communication', icon: Icons.messages },
+        { name: 'Mawasiliano ya Watumishi', path: '/dashboard/staff-communication', icon: Icons.messages },
       ]
     },
     {
       label: 'Walimu na Uingizaji wa Matokeo',
       items: [
-        { name: 'Simamia Walimu', path: '/dashboard/profiles', icon: Icons.profiles },
         { name: 'Panga Walimu na Vidato', path: '/dashboard/teacher-assignments', icon: Icons.profiles },
         { name: 'Ratiba za Masomo', path: '/dashboard/timetable', icon: Icons.events },
         { name: 'Tuma Maombi ya Matokeo', path: '/dashboard/results-requests', icon: Icons.results },
@@ -61,14 +64,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     {
       label: 'Usimamizi',
       items: [
-        { name: 'Malipo na Subscription', path: '/dashboard/payments', icon: Icons.results },
-        { name: 'Matokeo', path: '/dashboard/results', icon: Icons.results },
-        { name: 'Vituo vya Mitihani', path: '/dashboard/exam-centres', icon: Icons.results },
-        { name: 'Academic Analytics', path: '/dashboard/academic-analytics', icon: Icons.reports },
-        { name: 'Ripoti', path: '/dashboard/reports', icon: Icons.reports },
         { name: 'Wanafunzi', path: '/dashboard/students', icon: Icons.profiles },
         { name: 'Mipangilio', path: '/dashboard/settings', icon: Icons.settings },
-        { name: 'Backup na Storage', path: '/dashboard/backup', icon: Icons.settings },
       ]
     }
   ]
@@ -93,10 +90,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="relative p-5 flex items-center gap-3 border-b border-white/10">
         <div className="relative">
           <div className="absolute inset-0 bg-blue-400/30 rounded-full blur-lg"></div>
-          <img src="/logo.png" alt="Logo" className="relative w-11 h-11 object-contain drop-shadow-[0_0_12px_rgba(59,130,246,0.6)]" />
+          <img src={logoUrl} alt={`Nembo ya ${schoolName}`} className="relative w-11 h-11 object-contain drop-shadow-[0_0_12px_rgba(59,130,246,0.6)]" />
         </div>
         <div className="min-w-0">
           <h1 className="font-bold text-base leading-tight bg-gradient-to-r from-white via-blue-100 to-cyan-200 bg-clip-text text-transparent">{schoolName}</h1>
+           {branchName && <p className="text-xs text-slate-400 mt-0.5">{branchName}</p>}
           <p className="text-[10px] text-blue-300/80 uppercase tracking-widest font-semibold">Secretary Panel</p>
         </div>
       </div>
@@ -121,7 +119,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <div id={groupId} hidden={!isExpanded} className="mt-1 space-y-1">
                 {group.items.map((item) => {
                   const isActive = location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(`${item.path}/`))
-                  const isAlwaysAvailable = item.path === '/dashboard' || item.path === '/dashboard/payments'
+                  const isAlwaysAvailable = item.path === '/dashboard'
                   const isLocked = !hasActiveSubscription && !isAlwaysAvailable
                   const itemClass = `group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${isLocked ? 'cursor-not-allowed text-blue-200/35 opacity-60' : isActive ? 'bg-blue-500/20 text-white ring-1 ring-inset ring-blue-400/30 shadow-sm shadow-blue-950/30' : 'text-blue-100/75 hover:bg-white/[0.07] hover:text-white'}`
                   const itemContent = (

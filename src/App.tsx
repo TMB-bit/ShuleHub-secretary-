@@ -4,30 +4,17 @@ import { useAuth } from './hooks/useAuth'
 
 const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
-const PaymentsPage = lazy(() => import('./pages/Payments'))
-const PeramihoAssistance = lazy(() => import('./pages/PeramihoAssistance'))
 const AnnouncementsList = lazy(() => import('./pages/announcements/AnnouncementsList'))
 const EventsList = lazy(() => import('./pages/events/EventsList'))
 const LibraryList = lazy(() => import('./pages/library/LibraryList'))
-const MessagesList = lazy(() => import('./pages/messages/MessagesList'))
 const StaffCommunication = lazy(() => import('./pages/StaffCommunication'))
 const StudentsManagement = lazy(() => import('./pages/StudentsManagement'))
 const TeacherAssignments = lazy(() => import('./pages/TeacherAssignments'))
 const TimetableManagement = lazy(() => import('./pages/TimetableManagement'))
 const ResultsRequests = lazy(() => import('./pages/ResultsRequests'))
-const AcademicAnalytics = lazy(() => import('./pages/AcademicAnalytics'))
 const ExaminationManagement = lazy(() => import('./pages/ExaminationManagement'))
 const TeacherPerformance = lazy(() => import('./pages/TeacherPerformance'))
 const SettingsForm = lazy(() => import('./pages/settings/SettingsForm'))
-const ResultsList = lazy(() => import('./pages/results/ResultsList'))
-const ViewResultDetails = lazy(() => import('./pages/results/ViewResultDetails'))
-const UploadResults = lazy(() => import('./pages/results/UploadResults'))
-const ProfilesList = lazy(() => import('./pages/profiles/ProfilesList'))
-const ExamCentresList = lazy(() => import('./pages/exam_centres/ExamCentresList'))
-const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'))
-const ReportExportPage = lazy(() => import('./pages/reports/ReportExportPage'))
-const ReportListPage = lazy(() => import('./pages/reports/ReportListPage'))
-const BackupPage = lazy(() => import('./pages/BackupPage'))
 
 function PageLoading() {
   return (
@@ -72,30 +59,19 @@ export default function App() {
         <Routes>
           <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
           <Route path="/dashboard" element={isLoggedIn ? <Dashboard hasActiveSubscription={hasActiveSubscription} /> : <Navigate to="/login" replace />} />
-          <Route path="/dashboard/payments" element={isLoggedIn ? <PaymentsPage /> : <Navigate to="/login" replace />} />
-          <Route path="/dashboard/peramiho-assistance" element={canUseDashboard ? <PeramihoAssistance /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/announcements" element={canUseDashboard ? <AnnouncementsList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
+                    <Route path="/dashboard/announcements" element={canUseDashboard ? <AnnouncementsList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/events" element={canUseDashboard ? <EventsList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/library" element={canUseDashboard ? <LibraryList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/messages" element={canUseDashboard ? <MessagesList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/staff-communication" element={canUseDashboard ? <StaffCommunication /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
+          <Route path="/dashboard/staff-communication" element={canUseDashboard ? <StaffCommunication staff={staff} token={token} /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/students" element={canUseDashboard ? <StudentsManagement /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/teacher-assignments" element={canUseDashboard ? <TeacherAssignments /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/timetable" element={canUseDashboard ? <TimetableManagement /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/results-requests" element={canUseDashboard ? <ResultsRequests /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/examinations" element={canUseDashboard ? <ExaminationManagement /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/academic-analytics" element={canUseDashboard ? <AcademicAnalytics /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/teacher-performance" element={canUseDashboard ? <TeacherPerformance /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/settings" element={canUseDashboard ? <SettingsForm /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/backup" element={canUseDashboard ? <BackupPage /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/profiles" element={canUseDashboard ? <ProfilesList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/exam-centres" element={canUseDashboard ? <ExamCentresList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/results" element={canUseDashboard ? <ResultsList /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/reports" element={canUseDashboard ? <ReportsPage /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/reports/export" element={canUseDashboard ? <ReportExportPage /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/reports/list" element={canUseDashboard ? <ReportListPage /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/results/upload" element={canUseDashboard ? <UploadResults /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/results/view/:schoolNumber/:examType/:year/:form?" element={canUseDashboard ? <ViewResultDetails /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="*" element={<Navigate to={!isLoggedIn ? "/login" : "/dashboard"} replace />} />
         </Routes>
       </Suspense>
