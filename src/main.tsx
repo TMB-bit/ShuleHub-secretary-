@@ -17,18 +17,36 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   })
 }
 
+type ErrorBoundaryState = {
+  hasError: boolean
+  errorMessage: string
+  componentStack: string
+}
+
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
-  { hasError: boolean }
+  ErrorBoundaryState
 > {
-  state = { hasError: false }
+  state: ErrorBoundaryState = {
+    hasError: false,
+    errorMessage: '',
+    componentStack: '',
+  }
 
-  static getDerivedStateFromError() {
-    return { hasError: true }
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Unknown React runtime error',
+    }
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
+    const componentStack = info.componentStack || ''
     console.error('Secretary portal runtime error:', error, info)
+    this.setState({
+      errorMessage: `${error?.name || 'Error'}: ${error?.message || 'Unknown error'}`,
+      componentStack,
+    })
   }
 
   render() {
@@ -53,9 +71,14 @@ class AppErrorBoundary extends React.Component<
               Hitilafu imetokea wakati mfumo unaanza. Pakia ukurasa upya; tatizo likiendelea,
               wasiliana na msimamizi wa mfumo.
             </p>
+            <pre
+              hidden
+              data-runtime-error={this.state.errorMessage}
+              data-component-stack={this.state.componentStack}
+            />
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => window.location.replace(`${window.location.pathname}?fresh=${Date.now()}`)}
               style={{
                 marginTop: 20,
                 border: 0,
@@ -77,7 +100,13 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')
+
+if (!rootElement) {
+  throw new Error('ShuleHub startup failed: #root element is missing from index.html')
+}
+
+ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <App />
