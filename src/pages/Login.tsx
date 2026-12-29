@@ -1,36 +1,25 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect, @typescript-eslint/no-unused-vars, no-unused-vars, prefer-const */
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
-import { supabase } from '../lib/supabase'
 import DownloadAppButton from '../components/DownloadAppButton'
 
 export default function Login() {
+  const [loginNumber, setLoginNumber] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [schoolData, setSchoolData] = useState<any>(null)
   const [showPassword, setShowPassword] = useState(false)
   const { signIn } = useAuth()
-
-  const SECRETARY_EMAIL = 'mwishowashambasec07@gmail.com'
-
-  useEffect(() => {
-    const fetchSettings = async () => {
-      const { data, error } = await supabase.from('settings').select('*').limit(1).single()
-      if (!error && data) setSchoolData(data)
-    }
-    fetchSettings()
-  }, [])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setLoading(true)
     try {
-      await signIn(SECRETARY_EMAIL, password)
+      await signIn(loginNumber, password)
       window.location.href = '/dashboard'
     } catch (err: any) {
-      setError(err.message || 'Nenosiri si sahihi')
+      setError(err.message || 'Namba ya mtumishi au password si sahihi')
     } finally {
       setLoading(false)
     }
@@ -52,7 +41,7 @@ export default function Login() {
               <img src="/logo.png" alt="Mwisho wa Shamba school logo" className="h-full w-full object-contain" />
             </div>
             <div>
-              <p className="text-sm font-bold tracking-[0.16em] text-white">MWISECO</p>
+              <p className="text-sm font-bold tracking-[0.16em] text-white">ShuleHub</p>
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-slate-400">School administration</p>
             </div>
           </div>
@@ -74,7 +63,7 @@ export default function Login() {
               <span className="mt-2 block bg-gradient-to-r from-cyan-200 via-blue-300 to-indigo-300 bg-clip-text text-transparent">kwa ufanisi na uhakika.</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">
-              Karibu kwenye mfumo rasmi wa Secretary wa Mwisho wa Shamba Secondary School. Ingia kwa usalama ili kuendelea na shughuli za usimamizi wa shule.
+              Karibu kwenye portal ya Secretary. Ingia kwa namba ya mtumishi na password ulizopewa na mmiliki wa shule.
             </p>
 
             <div className="mt-10 grid max-w-xl gap-3 sm:grid-cols-2">
@@ -114,10 +103,14 @@ export default function Login() {
 
                 <div className="mb-7 rounded-xl border border-white/[0.08] bg-white/[0.035] px-4 py-3">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Taasisi</p>
-                  <p className="mt-1 text-sm font-medium text-slate-200">Mwisho wa Shamba Secondary School</p>
+                  <p className="mt-1 text-sm font-medium text-slate-200">ShuleHub</p>
                 </div>
 
                 <form onSubmit={handleLogin} className="space-y-5">
+                  <div>
+                    <label htmlFor="secretary-login-number" className="mb-2 block text-sm font-medium text-slate-200">Namba ya mtumishi</label>
+                    <input id="secretary-login-number" name="login_number" type="text" inputMode="numeric" pattern="[0-9]{6,18}" maxLength={18} value={loginNumber} onChange={e => setLoginNumber(e.target.value.replace(/[^0-9]/g, '').slice(0, 18))} required autoComplete="username" placeholder="Mfano: 100001" className="w-full rounded-xl border border-white/10 bg-[#08182b]/80 px-4 py-4 text-base text-white outline-none placeholder:text-slate-600 focus:border-cyan-300/60 focus:ring-4 focus:ring-cyan-300/10"/>
+                  </div>
                   <div>
                     <label htmlFor="secretary-password" className="mb-2 block text-sm font-medium text-slate-200">Nenosiri <span className="text-slate-500">/ Password</span></label>
                     <div className="group relative">
@@ -152,7 +145,7 @@ export default function Login() {
                     </div>
                   )}
 
-                  <button type="submit" disabled={loading} className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-cyan-500 px-5 py-4 text-sm font-bold tracking-wide text-white shadow-lg shadow-blue-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-900/50 focus:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/30 disabled:cursor-not-allowed disabled:opacity-60">
+                  <button type="submit" disabled={loading || !loginNumber.trim() || !password} className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-cyan-500 px-5 py-4 text-sm font-bold tracking-wide text-white shadow-lg shadow-blue-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-900/50 focus:outline-none focus-visible:ring-4 focus-visible:ring-cyan-200/30 disabled:cursor-not-allowed disabled:opacity-60">
                     <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/15 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
                     <span className="relative flex items-center gap-2">
                       {loading ? <><svg className="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" /></svg>Inaingia kwenye mfumo...</> : <>Ingia kwenye mfumo <svg className="h-5 w-5 transition-transform group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6l6 6-6 6" /></svg></>}
@@ -181,13 +174,11 @@ export default function Login() {
 
         <footer className="relative flex flex-col items-center justify-between gap-3 border-t border-white/[0.08] py-5 text-center sm:flex-row sm:text-left">
           <div className="text-xs text-slate-500">
-            <span className="font-medium text-slate-300">{schoolData?.school_name || 'Mwisho wa Shamba Secondary School'}</span>
+            <span className="font-medium text-slate-300">ShuleHub Secretary</span>
             <span className="mx-2 text-slate-700">·</span>
             © {new Date().getFullYear()} Haki zote zimehifadhiwa
           </div>
           <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-            {schoolData?.contact_phone && <span>{schoolData.contact_phone}</span>}
-            {schoolData?.contact_email && <span>{schoolData.contact_email}</span>}
             <span className="text-slate-400">Volunteer Web Developer: Martin Isaya Peramiho</span>
           </div>
         </footer>

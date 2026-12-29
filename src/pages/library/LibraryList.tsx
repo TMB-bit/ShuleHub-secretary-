@@ -135,7 +135,7 @@ export default function LibraryList() {
         return
       }
 
-      const { data: uploadData, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', {
+      const { data: uploadData, error: uploadError } = await supabase.functions.invoke('staff-media', {
         body: (() => {
           const form = new FormData()
           form.append('action', 'upload')
@@ -146,7 +146,7 @@ export default function LibraryList() {
       })
 
       if (uploadError || !uploadData?.url) {
-        showToast('Kosa la kupandisha: ' + (uploadError?.message || uploadData?.error || 'Uploadcare haikurudisha link'), 'error')
+        showToast('Kosa la kupandisha: ' + (uploadError?.message || uploadData?.error || 'Storage haikurudisha link'), 'error')
         setIsSaving(false)
         return
       }
@@ -196,13 +196,15 @@ export default function LibraryList() {
     const { error } = await supabase.from('library').delete().eq('id', deleteId)
 
     if (!error) {
-      // Jaribu kufuta kwenye storage (kama ni faili yetu)
-      if (book?.file_url?.includes('9vbq81oa0c.ucarecd.net/')) {
-        const fileUuid = book.file_url.match(/ucarecdn\.com\/([0-9a-f-]{36})/i)?.[1]
-        if (fileUuid) {
-          await supabase.functions.invoke('uploadcare-storage', {
-            body: { action: 'delete', project: 'library', uuid: fileUuid }
+      // Futa object yetu ya Supabase Storage tu ikiwa iko ndani ya school/branch folder ya session hii.
+      if (book?.file_url?.includes('/storage/v1/object/public/school-media/')) {
+        const encodedPath = book.file_url.split('/storage/v1/object/public/school-media/')[1]?.split('?')[0]
+        const objectPath = encodedPath ? encodedPath.split('/').map(decodeURIComponent).join('/') : ''
+        if (objectPath) {
+          const { error: storageError } = await supabase.functions.invoke('staff-media', {
+            body: { action: 'delete', project: 'library', path: objectPath }
           })
+          if (storageError) showToast('Rekodi limefutwa lakini faili halikuondolewa kwenye Storage: ' + storageError.message, 'error')
         }
       }
       setBooks(books.filter(b => b.id !== deleteId))

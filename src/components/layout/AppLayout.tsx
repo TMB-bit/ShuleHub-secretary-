@@ -16,10 +16,12 @@ const Icons = {
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { signOut, hasActiveSubscription } = useAuth()
+  const { signOut, hasActiveSubscription, staff } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const email = localStorage.getItem('mwiseco_email')
+  const schoolName = staff?.school?.name || 'ShuleHub'
+  const branchName = staff?.branch?.name || 'Tawi la shule'
+  const identity = staff?.username ? `@${staff.username}` : staff?.display_name || 'Secretary'
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     'Menyu Kuu': true,
@@ -94,7 +96,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <img src="/logo.png" alt="Logo" className="relative w-11 h-11 object-contain drop-shadow-[0_0_12px_rgba(59,130,246,0.6)]" />
         </div>
         <div className="min-w-0">
-          <h1 className="font-bold text-base leading-tight bg-gradient-to-r from-white via-blue-100 to-cyan-200 bg-clip-text text-transparent">MWISECO</h1>
+          <h1 className="font-bold text-base leading-tight bg-gradient-to-r from-white via-blue-100 to-cyan-200 bg-clip-text text-transparent">{schoolName}</h1>
           <p className="text-[10px] text-blue-300/80 uppercase tracking-widest font-semibold">Secretary Panel</p>
         </div>
       </div>
@@ -155,7 +157,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-blue-900/50 flex-shrink-0">S</div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-white truncate">Secretary</p>
-            <p className="text-[10px] text-blue-300/70 truncate">{email || 'secretary@mwiseco.tz'}</p>
+            <p className="text-[10px] text-blue-300/70 truncate">{identity}</p>
           </div>
         </div>
         <button onClick={handleLogout} className="group w-full flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 hover:border-red-500/50 text-red-300 hover:text-red-200 py-2.5 rounded-xl text-sm font-medium transition-all duration-200">
@@ -184,10 +186,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <button type="button" aria-label="Fungua menyu" aria-expanded={isSidebarOpen} onClick={() => setIsSidebarOpen(true)} className="md:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">{Icons.dashboard}</button>
             <div>
               <h2 className="text-lg font-semibold text-slate-800">{getPageTitle()}</h2>
-              <p className="text-xs text-slate-500 hidden sm:block">Mwisho wa Shamba Secondary School</p>
+              <p className="text-xs text-slate-500 hidden sm:block">{schoolName}</p>
             </div>
           </div>
-          <div className="text-xs text-slate-500 hidden sm:block">{email}</div>
+          <div className="text-xs text-slate-500 hidden sm:block">{branchName} · {identity}</div>
         </header>
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
       </div>
