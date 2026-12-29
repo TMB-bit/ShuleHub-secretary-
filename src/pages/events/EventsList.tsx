@@ -62,9 +62,9 @@ export default function EventsList() {
       form.append('action', 'upload')
       form.append('project', 'events')
       form.append('file', eventFile)
-      const { data, error: uploadError } = await supabase.functions.invoke('uploadcare-storage', { body: form })
+      const { data, error: uploadError } = await supabase.functions.invoke('staff-media', { body: form })
       if (uploadError || !data?.url) {
-        showToast('Kosa la kupakia faili: ' + (uploadError?.message || data?.error || 'Uploadcare error'), 'error')
+        showToast('Kosa la kupakia faili: ' + (uploadError?.message || data?.error || 'Storage error'), 'error')
         setIsSaving(false)
         return
       }
