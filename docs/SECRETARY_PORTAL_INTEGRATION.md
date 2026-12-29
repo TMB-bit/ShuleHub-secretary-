@@ -1,50 +1,38 @@
-# Secretary Portal feature integration plan
+# ShuleHub Secretary Portal — Tenant Integration
 
 ## Goal
-Bring the complete operational feature set from `peramihomartin288-png/mwiseco-secretary` into the ShuleHub Secretary Portal while retaining ShuleHub PIN-only sign-in and school/branch isolation.
 
-## Non-negotiable compatibility and security
-- Keep the existing ShuleHub `secretary-pin-auth` login flow. Do not restore email/password or the legacy `mwiseco_admin_session` login.
-- Use the authenticated Supabase user session created by PIN authentication and enforce access through memberships/RLS.
-- Scope every operational read and write to the active school and branch membership. Never trust a client-supplied school/branch ID without checking membership server-side or via RLS.
-- Keep privileged operations in Edge Functions; never ship service-role/secret keys to the browser.
-- Preserve existing production data, policies, RPCs, Teacher Portal contracts, and public-read allowlists.
-- Do not add Google Translate or translation injection to the UI.
-- Payment/subscription behavior must be mapped to ShuleHub plans before enabling; do not copy the legacy billing gate blindly.
+Keep the Secretary portal multi-school and multi-branch by making school identity, data access, communication and permissions derive from the authenticated staff session.
 
-## Feature inventory to integrate
-1. Dashboard and school/branch context.
-2. Student registry and student history/progression.
-3. Teacher/staff profiles and teacher/class/subject assignments.
-4. Examination setup, mark upload/import, result requests, results viewing and publishing.
-5. Timetable builder, Excel import/export, draft autosave and publish workflow.
-6. Academic analytics, teacher performance and reports/export.
-7. Announcements, events, library and visitor messages.
-8. Staff communication and notifications.
-9. Exam centres and school settings.
-10. Backup/storage usage and exports.
-11. Peramiho Assistance, including approval-gated actions and audit history.
-12. Payments/subscription integration, after ShuleHub billing contract review.
+## Authentication and scope
 
-## Delivery sequence
-- Phase A: architecture/schema audit and route/component dependency map (this document).
-- Phase B: migrate shared UI, route shell, dashboard and PIN-session-aware auth/context.
-- Phase C: migrate academic operations (students, teachers, assignments, exams, results, timetable).
-- Phase D: migrate communication and school resources (announcements, events, library, messages, staff communication).
-- Phase E: reports, analytics, backup/storage and Peramiho Assistance.
-- Phase F: reconcile billing, migrate only compatible database changes, harden RLS/Edge Functions, and verify end-to-end.
+- Keep the ShuleHub staff PIN/password login through `staff-auth`.
+- The browser stores the staff token as a session credential; requests send it in `x-staff-token`.
+- `staff-auth` validates active staff, school and branch status.
+- `staff-data` applies the session's `school_id` and `branch_id` to permitted table operations and enforces role permissions.
+- `staff-communication` validates the same staff session and checks conversation membership in the same school and branch.
+- Never copy legacy administrator session keys or allow client-supplied tenant IDs to authorize access.
 
-## Required verification before declaring completion
-- Production schema comparison and migration dry-run/review.
-- Build, lint and relevant automated tests.
-- Role tests: secretary can access only assigned school/branch; owner-only actions remain owner-only; another school's records are inaccessible.
-- PIN login, refresh, logout, rate-limit and reset flows.
-- CRUD/import/export tests for each migrated module.
-- Teacher Portal compatibility checks for shared timetable/results/teacher data.
-- Deployment workflow success and live smoke tests.
+## School identity
 
-## Current audit findings
-- The reference repository contains 236 tracked files, including 25+ page components, shared utilities, 80+ SQL migration files (including archived migrations), and multiple Edge Functions.
-- The current ShuleHub Secretary Portal is a minimal React/Vite app with PIN login, membership lookup and placeholder service tiles. It does not yet contain the reference feature modules.
-- The reference app uses a legacy custom admin-session proxy (`mwiseco_admin_session` / `mwiseco-admin-api`) and subscription gate. These cannot be copied as-is because ShuleHub authenticates Secretaries through Supabase Auth after PIN verification.
-- Existing reference migrations must be reconciled against the live ShuleHub schema one by one; applying the whole migration directory blindly is unsafe.
+- The navigation header reads school name, branch name and logo path from the verified staff session.
+- School logos are served from the public `school-logos` bucket using the school's own object path.
+- The login screen uses generic ShuleHub identity before a staff account is authenticated.
+- School names, district/council, registration numbers and contact details must come from that school's record or be left empty. Do not fill them with example-school data.
+
+## Active modules
+
+Dashboard, announcements, events, library, students, teacher assignments, timetable, result requests, examination workflow, teacher performance, school settings and staff-to-staff communication.
+
+## Deferred legacy modules
+
+Visitor inbox, global profile management, legacy NECTA/report import/export, old exam-centre administration, broad backup/restore, Secretary billing UI and the former school-specific assistant are not linked in navigation. Their prior implementations relied on legacy tables or API/session flows that are not part of the active tenant contract. They must be rebuilt against the current schema and server-side tenant checks before being exposed again.
+
+## Release verification
+
+1. Run the production build and inspect the route bundle.
+2. Verify login, refresh, sign-out, rate limiting and expired-session handling.
+3. Test read/write isolation with separate schools and branches.
+4. Test one-to-one staff communication across the same branch, and confirm cross-branch access is rejected.
+5. Confirm the school name, branch and logo shown after login are from the authenticated tenant.
+6. Verify all deferred screens redirect to the dashboard rather than rendering legacy data.
