@@ -69,7 +69,7 @@ export default function App() {
           <Route path="/dashboard/results-requests" element={canUseDashboard ? <ResultsRequests /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/examinations" element={canUseDashboard ? <ExaminationManagement /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
           <Route path="/dashboard/teacher-performance" element={canUseDashboard ? <TeacherPerformance /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
-          <Route path="/dashboard/settings" element={canUseDashboard ? <SettingsForm /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} /> : <Navigate to={isLoggedIn ? "/dashboard" : "/login"} replace />} />
+          <Route path="/dashboard/settings" element={canUseDashboard ? <SettingsForm />
           <Route path="*" element={<Navigate to={!isLoggedIn ? "/login" : "/dashboard"} replace />} />
         </Routes>
       </Suspense>
