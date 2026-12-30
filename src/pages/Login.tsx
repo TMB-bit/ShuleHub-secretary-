@@ -38,7 +38,7 @@ export default function Login() {
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.07] p-1.5 shadow-lg shadow-black/20">
-              <img src="/shulehub-logo.jpg" alt="ShuleHub logo" className="h-full w-full object-contain" />
+              <img src="/shulehub-logo.png" alt="ShuleHub logo" className="h-full w-full object-contain" />
             </div>
             <div>
               <p className="text-sm font-bold tracking-[0.16em] text-white">ShuleHub</p>
@@ -92,7 +92,7 @@ export default function Login() {
               <div className="relative">
                 <div className="mb-8 flex items-center gap-4">
                   <div className="flex h-[68px] w-[68px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.07] p-2 shadow-inner">
-                    <img src="/shulehub-logo.jpg" alt="Nembo ya ShuleHub" className="h-full w-full object-contain" />
+                    <img src="/shulehub-logo.png" alt="Nembo ya ShuleHub" className="h-full w-full object-contain" />
                   </div>
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">Secretary portal</p>

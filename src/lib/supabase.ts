@@ -66,7 +66,7 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
 
 /** Resolve the active school's logo from its public storage object path. */
 export function schoolLogoUrl(path?: string | null): string {
-  if (!path) return '/shulehub-logo.jpg'
+  if (!path) return '/shulehub-logo.png'
   const value = String(path).trim()
   if (/^https?:\/\//i.test(value)) return value
   const objectPath = value.replace(/^\/+/, '').replace(/^school-logos\//i, '')
