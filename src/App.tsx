@@ -9,6 +9,7 @@ const EventsList = lazy(() => import('./pages/events/EventsList'))
 const LibraryList = lazy(() => import('./pages/library/LibraryList'))
 const StaffCommunication = lazy(() => import('./pages/StaffCommunication'))
 const StudentsManagement = lazy(() => import('./pages/StudentsManagement'))
+const StudentRegistration = lazy(() => import('./pages/StudentRegistration'))
 const TeacherAssignments = lazy(() => import('./pages/TeacherAssignments'))
 const TimetableManagement = lazy(() => import('./pages/TimetableManagement'))
 const ResultsRequests = lazy(() => import('./pages/ResultsRequests'))
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/dashboard/library" element={can ? <LibraryList /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/staff-communication" element={can ? <StaffCommunication staff={staff} token={token} /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/students" element={can ? <StudentsManagement /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
+          <Route path="/dashboard/student-registration" element={can ? <StudentRegistration /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/teacher-assignments" element={can ? <TeacherAssignments /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/timetable" element={can ? <TimetableManagement /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/results-requests" element={can ? <ResultsRequests /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
