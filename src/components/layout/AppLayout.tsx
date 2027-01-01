@@ -12,8 +12,8 @@ const MENU: Item[] = [
     name: 'Wanafunzi', icon: '🎓',
     children: [
       { name: 'Wanafunzi wote', path: '/dashboard/students' },
-      { name: 'Ongeza wanafunzi', path: '/dashboard/students?action=add' },
-      { name: 'Panga masomo', path: '/dashboard/students?action=subjects' },
+      { name: 'Ongeza wanafunzi', path: '/dashboard/students/register' },
+      { name: 'Simamia masomo', path: '/dashboard/students/register?tab=manage' },
       { name: 'Vusha wanafunzi', path: '/dashboard/students?action=transfer' },
     ],
   },
