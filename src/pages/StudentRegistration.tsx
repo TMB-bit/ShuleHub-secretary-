@@ -565,9 +565,9 @@ export default function StudentRegistration() {
               {([
                 ['base', '1. Excel ya msingi'],
                 ['manual', '2. Sajili kwa mkono'],
-                ['optionalExcel', '2. Masomo ya hiari'],
-                ['matrix', '3. Excel ya tiki'],
-                ['manage', '4. Simamia masomo'],
+                ['optionalExcel', '3. Masomo ya hiari'],
+                ['matrix', '4. Excel ya tiki'],
+                ['manage', '5. Simamia masomo'],
               ] as [Tab, string][]).map(([key, label]) => (
                 <button key={key} onClick={() => chooseTab(key)} className={'rounded-xl px-3 py-3 text-xs font-bold transition sm:text-sm ' + (tab === key ? 'bg-blue-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>
                   {label}
