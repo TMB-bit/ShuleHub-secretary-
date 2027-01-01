@@ -44,7 +44,8 @@ const MENU: Item[] = [
   { name: 'Mipangilio', path: '/dashboard/settings', icon: '⚙️' },
 ]
 
-function getTitle(path: string): string {
+function getTitle(path: string, search = ''): string {
+  if (path === '/dashboard/students/register') return search.includes('tab=manage') ? 'Simamia masomo' : 'Ongeza wanafunzi'
   if (path === '/dashboard') return 'Nyumbani'
   for (const m of MENU) {
     if (m.path && (path === m.path || path.startsWith(m.path + '/'))) return m.name
@@ -70,7 +71,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="flex items-center justify-between px-4 py-3">
           <button onClick={() => setOpen(true)} className="lg:hidden text-2xl">☰</button>
-          <h1 className="text-base font-bold text-slate-900 lg:text-lg">{getTitle(loc.pathname)}</h1>
+          <h1 className="text-base font-bold text-slate-900 lg:text-lg">{getTitle(loc.pathname, loc.search)}</h1>
           <button onClick={handleSignOut} className="text-xs text-slate-500 hover:text-red-600">Toka</button>
         </div>
       </header>
