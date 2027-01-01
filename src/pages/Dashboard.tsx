@@ -74,7 +74,7 @@ function levelFor(branchName?: string) {
   return LEVELS.default
 }
 
-export default function Dashboard({ hasActiveSubscription, staff }: { hasActiveSubscription: boolean; staff?: StaffContext | null }) {
+export default function Dashboard({ staff }: { staff?: StaffContext | null }) {
   const [stats, setStats] = useState<Stats>(emptyStats)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -82,7 +82,7 @@ export default function Dashboard({ hasActiveSubscription, staff }: { hasActiveS
 
   useEffect(() => {
     let active = true
-    if (!hasActiveSubscription || !staff?.school_id || !staff?.branch_id) { setLoading(false); return () => { active = false } }
+    if (!staff?.school_id || !staff?.branch_id) { setLoading(false); return () => { active = false } }
 
     const countRows = async (table: string) => {
       const { count, error: e } = await supabase.from(table).select('id', { count: 'exact', head: true })
@@ -104,7 +104,7 @@ export default function Dashboard({ hasActiveSubscription, staff }: { hasActiveS
       } finally { if (active) setLoading(false) }
     })()
     return () => { active = false }
-  }, [hasActiveSubscription, staff?.school_id, staff?.branch_id])
+  }, [staff?.school_id, staff?.branch_id])
 
   const schoolName = staff?.school?.name || 'Shule yako'
   const branchName = staff?.branch?.name || 'Tawi'
@@ -117,21 +117,6 @@ export default function Dashboard({ hasActiveSubscription, staff }: { hasActiveS
     { label: 'Mahudhurio', value: stats.attendance, href: '/dashboard/students', icon: '📅' },
     { label: 'Matokeo', value: stats.results, href: '/dashboard/results-requests', icon: '📊' },
   ]
-
-  if (!hasActiveSubscription) {
-    return (
-      <AppLayout>
-        <main className="mx-auto grid min-h-[70vh] max-w-5xl place-items-center py-8">
-          <section className="w-full max-w-2xl rounded-3xl border border-red-200 bg-white p-7 text-center shadow-xl sm:p-10">
-            <div className="mb-3 text-5xl">🔒</div>
-            <p className="text-xs font-extrabold tracking-[.16em] text-red-600">SHULEHUB SECRETARY PORTAL</p>
-            <h1 className="mt-3 text-3xl font-black text-slate-900">HUDUMA ZIMESIMAMISHWA</h1>
-            <p className="mt-4 text-sm text-slate-600">Muda wa majaribio umeisha au shule haijawezeshwa.</p>
-          </section>
-        </main>
-      </AppLayout>
-    )
-  }
 
   return (
     <AppLayout>
