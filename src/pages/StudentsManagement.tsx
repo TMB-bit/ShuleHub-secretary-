@@ -14,6 +14,7 @@ type YearRow = { id: string; name: string; is_current: boolean }
 type Enrollment = { id: string; student_id: string; class_id: string; academic_year_id: string; status: string; combination_id?: string | null }
 type Subject = { id: string; name: string; level: string; code: string }
 type Combination = { id: string; name: string; code: string; class_id: string }
+type StudentSubjectAssignment = { id: string; enrollment_id: string; subject_id: string; is_compulsory: boolean; status: string }
 
 const emptyForm = {
   student_number: '', first_name: '', middle_name: '', last_name: '',
@@ -33,6 +34,7 @@ export default function StudentsManagement() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [combinations, setCombinations] = useState<Combination[]>([])
+  const [studentSubjectAssignments, setStudentSubjectAssignments] = useState<StudentSubjectAssignment[]>([])
   const [form, setForm] = useState(emptyForm)
   const [search, setSearch] = useState('')
   const [classFilter, setClassFilter] = useState('all')
@@ -50,15 +52,16 @@ export default function StudentsManagement() {
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [studentResult, classResult, yearResult, enrollmentResult, subjectResult, comboResult] = await Promise.all([
+      const [studentResult, classResult, yearResult, enrollmentResult, subjectResult, comboResult, studentSubjectResult] = await Promise.all([
         supabase.from('students').select('id,student_number,first_name,middle_name,last_name,gender,date_of_birth,guardian_name,guardian_phone,status').eq('branch_id', staff?.branch_id || ''),
         supabase.from('classes').select('id,name,level,academic_year_id').eq('branch_id', staff?.branch_id || '').order('name'),
         supabase.from('academic_years').select('id,name,is_current').order('name', { ascending: false }),
         supabase.from('student_enrollments').select('id,student_id,class_id,academic_year_id,status,combination_id').eq('branch_id', staff?.branch_id || ''),
         supabase.from('subjects').select('id,name,level,code').eq('branch_id', staff?.branch_id || '').order('name'),
         supabase.from('class_combinations').select('id,name,code,class_id').eq('branch_id', staff?.branch_id || ''),
+        supabase.from('student_subjects').select('id,enrollment_id,subject_id,is_compulsory,status').eq('branch_id', staff?.branch_id || '').eq('status', 'active'),
       ])
-      for (const r of [studentResult, classResult, yearResult, enrollmentResult, subjectResult, comboResult]) {
+      for (const r of [studentResult, classResult, yearResult, enrollmentResult, subjectResult, comboResult, studentSubjectResult]) {
         if (r.error) throw r.error
       }
       setStudents((studentResult.data || []) as Student[])
@@ -67,6 +70,7 @@ export default function StudentsManagement() {
       setEnrollments((enrollmentResult.data || []) as Enrollment[])
       setSubjects((subjectResult.data || []) as Subject[])
       setCombinations((comboResult.data || []) as Combination[])
+      setStudentSubjectAssignments((studentSubjectResult.data || []) as StudentSubjectAssignment[])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Imeshindikana kupakia wanafunzi.')
     } finally { setLoading(false) }
@@ -76,6 +80,7 @@ export default function StudentsManagement() {
 
   const classById = useMemo(() => new Map(classes.map(c => [c.id, c])), [classes])
   const comboById = useMemo(() => new Map(combinations.map(c => [c.id, c])), [combinations])
+  const subjectById = useMemo(() => new Map(subjects.map(subject => [subject.id, subject])), [subjects])
   const activeYear = useMemo(() => years.find(y => y.is_current), [years])
 
   const levelOf = useMemo(() => {
@@ -112,12 +117,10 @@ export default function StudentsManagement() {
       }
       const enrollment = enrollments.find(e => e.student_id === s.id)
       if (classFilter !== 'all' && enrollment?.class_id !== classFilter) return false
-      if (subjectFilter !== 'all' && enrollment) {
-        const cls = classById.get(enrollment.class_id)
-        if (cls?.level === 'advanced') {
-          const combo = enrollment.combination_id ? comboById.get(enrollment.combination_id) : null
-          if (!combo || !combo.code.toUpperCase().includes(subjectFilter.toUpperCase())) return false
-        }
+      if (subjectFilter !== 'all') {
+        if (!enrollment || !studentSubjectAssignments.some(
+          assignment => assignment.enrollment_id === enrollment.id && assignment.subject_id === subjectFilter && assignment.status === 'active'
+        )) return false
       }
       return true
     })
@@ -130,7 +133,7 @@ export default function StudentsManagement() {
       return fullName(a).localeCompare(fullName(b))
     })
     return list
-  }, [students, enrollments, search, classFilter, subjectFilter, genderFilter, statusFilter, sortBy, classById, comboById])
+  }, [students, enrollments, studentSubjectAssignments, search, classFilter, subjectFilter, genderFilter, statusFilter, sortBy, classById])
 
   const subjectsForLevel = useMemo(() => subjects.filter(s => !levelOf || s.level === levelOf), [subjects, levelOf])
 
@@ -229,7 +232,7 @@ export default function StudentsManagement() {
           </div>
           <div className="flex gap-2">
             <button onClick={exportCSV} className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">⬇ CSV</button>
-            <button onClick={() => navigate('/dashboard/students/register')}
+            <button onClick={() => navigate('/dashboard/student-registration')}
               className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-800">+ Sajili</button>
           </div>
         </header>
@@ -295,7 +298,7 @@ export default function StudentsManagement() {
           </select>
           <select value={subjectFilter} onChange={e=>setSubjectFilter(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
             <option value="all">Somo lolote</option>
-            {subjectsForLevel.map(s=><option key={s.id} value={s.code}>{s.name}</option>)}
+            {subjectsForLevel.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <select value={genderFilter} onChange={e=>setGenderFilter(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
             <option value="all">Jinsia zote</option>
@@ -329,7 +332,7 @@ export default function StudentsManagement() {
                 const cls = e ? classById.get(e.class_id) : null
                 const combo = e?.combination_id ? comboById.get(e.combination_id) : null
                 const lvl = cls?.level || ''
-                const levelSubjects = subjects.filter(s => s.level === lvl).slice(0, 3)
+                const assignedSubjects = e ? studentSubjectAssignments.filter(item => item.enrollment_id === e.id && item.status === 'active').map(item => subjectById.get(item.subject_id)).filter(Boolean) : []
                 const genderColor = student.gender === 'male' ? 'bg-blue-100 text-blue-700' : student.gender === 'female' ? 'bg-pink-100 text-pink-700' : 'bg-slate-100 text-slate-600'
                 return <tr key={student.id} className="border-t border-slate-100">
                   <td className="px-5 py-3 font-semibold text-slate-800">{student.student_number}</td>
@@ -341,13 +344,11 @@ export default function StudentsManagement() {
                   </td>
                   <td className="px-5 py-3">{cls?.name||'—'}<small className="block text-slate-400">{cls?.level||''}</small></td>
                   <td className="px-5 py-3">
-                    {lvl === 'advanced' && combo ? (
-                      <span className="inline-block rounded-lg bg-violet-100 px-2 py-1 text-xs font-bold text-violet-800">{combo.code}</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {levelSubjects.map(s=><span key={s.id} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{s.code}</span>)}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap gap-1">
+                      {lvl === 'advanced' && combo && <span className="rounded-lg bg-violet-100 px-2 py-1 text-[10px] font-bold text-violet-800">{combo.code}</span>}
+                      {assignedSubjects.map(s=><span key={s!.id} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{s!.code || s!.name}</span>)}
+                      {!assignedSubjects.length && !combo && <span className="text-xs text-slate-400">Hakuna masomo</span>}
+                    </div>
                   </td>
                   <td className="px-5 py-3">{student.guardian_name||'—'}<small className="block text-slate-400">{student.guardian_phone||''}</small></td>
                   <td className="px-5 py-3">{student.status==='active'?'Active':'Archived'}</td>
