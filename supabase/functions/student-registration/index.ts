@@ -197,6 +197,7 @@ Deno.serve(async (req: Request) => {
           name: fullName(student),
           gender: student.gender,
           class_id: enrollment?.class_id ?? null,
+          combination_id: enrollment?.combination_id ?? null,
           class_name: classRow?.name ?? "",
           subjects: subjectList,
         };
