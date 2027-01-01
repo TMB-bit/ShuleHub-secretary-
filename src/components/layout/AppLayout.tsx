@@ -12,8 +12,8 @@ const MENU: Item[] = [
     name: 'Wanafunzi', icon: '🎓',
     children: [
       { name: 'Wanafunzi wote', path: '/dashboard/students' },
-      { name: 'Ongeza wanafunzi', path: '/dashboard/students/register' },
-      { name: 'Simamia masomo', path: '/dashboard/students/register?tab=manage' },
+      { name: 'Sajili wanafunzi', path: '/dashboard/student-registration' },
+      { name: 'Masomo ya hiari', path: '/dashboard/student-registration?action=subjects' },
       { name: 'Vusha wanafunzi', path: '/dashboard/students?action=transfer' },
     ],
   },
@@ -45,11 +45,13 @@ const MENU: Item[] = [
 ]
 
 function getTitle(path: string, search = ''): string {
-  if (path === '/dashboard/students/register') return search.includes('tab=manage') ? 'Simamia masomo' : 'Ongeza wanafunzi'
   if (path === '/dashboard') return 'Nyumbani'
   for (const m of MENU) {
     if (m.path && (path === m.path || path.startsWith(m.path + '/'))) return m.name
-    const c = m.children?.find(c => c.path.split('?')[0] === path.split('?')[0])
+    const c = m.children?.find(item => {
+      const [childPath, childQuery] = item.path.split('?')
+      return childPath === path && (childQuery ? search.includes(childQuery) : !search)
+    })
     if (c) return c.name
   }
   return 'Dashboard'
@@ -62,7 +64,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
 
-  const isActive = (path: string) => loc.pathname + loc.search === path || loc.pathname === path.split('?')[0]
+  const isActive = (path: string) => {
+    const [targetPath, targetQuery] = path.split('?')
+    return loc.pathname === targetPath && (targetQuery ? loc.search.includes(targetQuery) : !loc.search)
+  }
 
   const handleSignOut = async () => { await signOut(); nav('/login') }
 
