@@ -18,7 +18,7 @@ type Bootstrap = {
 type PreviewRow = { rowNumber: number; name: string; gender: string; className: string; subjects: string; valid: boolean }
 type ImportRecord = { name: string; gender: string; class_id: string; subject_ids: string[]; combination_id: string | null }
 type LearnerSubject = { id: string; name: string; code: string | null; assignment_id: string; is_compulsory: boolean }
-type Learner = { id: string; student_number: string; name: string; gender: string; class_id: string; class_name: string; subjects: LearnerSubject[] }
+type Learner = { id: string; student_number: string; name: string; gender: string; class_id: string; combination_id: string | null; class_name: string; subjects: LearnerSubject[] }
 type HistoryRow = { id: string; action: 'added' | 'removed'; source: string; created_at: string; subject: { name: string; code: string | null } | null; actor: string }
 
 const levelNames: Record<Level, string> = { primary: 'Primary', secondary: 'Secondary', advanced: 'Advanced' }
@@ -108,10 +108,9 @@ export default function StudentRegistration() {
   const subjects = data?.subjects ?? []
   const compulsory = subjects.filter((s) => s.is_compulsory)
   const activeYear = data?.years.find((year) => year.is_current)
-  const activeOptionalSubjects = useMemo(() => {
-    const inAdvancedCombination = new Set((data?.combination_subjects ?? []).map((item) => item.subject_id))
-    return subjects.filter((subject) => !subject.is_compulsory && !(data?.level === 'advanced' && inAdvancedCombination.has(subject.id)) && (data?.allowed_subject_ids == null || data.allowed_subject_ids.includes(subject.id)))
-  }, [data, subjects])
+  const activeOptionalSubjects = useMemo(() => subjects.filter((subject) =>
+    !subject.is_compulsory && (data?.allowed_subject_ids == null || data.allowed_subject_ids.includes(subject.id))
+  ), [data, subjects])
 
   const switchTab = (next: string) => {
     setTab(next)
@@ -517,7 +516,7 @@ export default function StudentRegistration() {
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <select value={manageSubjectId} onChange={(e) => setManageSubjectId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
                         <option value="">Chagua somo</option>
-                        {activeOptionalSubjects.filter((s) => !selectedLearner.subjects.some((assigned) => assigned.id === s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}{s.code ? ' (' + s.code + ')' : ''}</option>)}
+                        {activeOptionalSubjects.filter((s) => !selectedLearner.subjects.some((assigned) => assigned.id === s.id) && !(selectedLearner.combination_id && data.combination_subjects.some((cs) => cs.combination_id === selectedLearner.combination_id && cs.subject_id === s.id))).map((s) => <option key={s.id} value={s.id}>{s.name}{s.code ? ' (' + s.code + ')' : ''}</option>)}
                       </select>
                       <button disabled={busy || !manageSubjectId} onClick={() => void changeSubject('add', manageSubjectId)} className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">Ongeza</button>
                     </div>
