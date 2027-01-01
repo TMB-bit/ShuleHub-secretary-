@@ -35,6 +35,7 @@ export default function App() {
           <Route path="/dashboard/events" element={can ? <EventsList /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/library" element={can ? <LibraryList /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/staff-communication" element={can ? <StaffCommunication staff={staff} token={token} /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
+          <Route path="/dashboard/students/register" element={can ? <StudentRegistration /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/students" element={can ? <StudentsManagement /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/student-registration" element={can ? <StudentRegistration /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/teacher-assignments" element={can ? <TeacherAssignments /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
