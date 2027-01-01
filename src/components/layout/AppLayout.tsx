@@ -14,7 +14,7 @@ const MENU: Item[] = [
       { name: 'Wanafunzi wote', path: '/dashboard/students' },
       { name: 'Sajili wanafunzi', path: '/dashboard/student-registration' },
       { name: 'Masomo ya hiari', path: '/dashboard/student-registration?action=subjects' },
-      { name: 'Vusha wanafunzi', path: '/dashboard/students?action=transfer' },
+      { name: 'Vusha wanafunzi', path: '/dashboard/students/promotion' },
     ],
   },
   {
