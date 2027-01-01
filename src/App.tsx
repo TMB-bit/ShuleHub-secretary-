@@ -22,15 +22,15 @@ function PageLoading() {
 }
 
 export default function App() {
-  const { isLoggedIn, hasActiveSubscription, loading, staff, token } = useAuth()
-  const can = isLoggedIn && hasActiveSubscription
+  const { isLoggedIn, loading, staff, token } = useAuth()
+  const can = isLoggedIn
   if (loading) return <PageLoading />
   return (
     <BrowserRouter>
       <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/login" element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <Login />} />
-          <Route path="/dashboard" element={isLoggedIn ? <Dashboard hasActiveSubscription={hasActiveSubscription} staff={staff} /> : <Navigate to="/login" replace />} />
+          <Route path="/dashboard" element={isLoggedIn ? <Dashboard staff={staff} /> : <Navigate to="/login" replace />} />
           <Route path="/dashboard/announcements" element={can ? <AnnouncementsList /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/events" element={can ? <EventsList /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
           <Route path="/dashboard/library" element={can ? <LibraryList /> : <Navigate to={isLoggedIn ? '/dashboard' : '/login'} replace />} />
