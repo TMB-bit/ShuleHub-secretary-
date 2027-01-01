@@ -561,7 +561,7 @@ export default function StudentRegistration() {
           </section>
         ) : (
           <>
-            <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 sm:grid-cols-4">
+            <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 sm:grid-cols-3 lg:grid-cols-5">
               {([
                 ['base', '1. Excel ya msingi'],
                 ['manual', '2. Sajili kwa mkono'],
