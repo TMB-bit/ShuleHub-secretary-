@@ -7,7 +7,7 @@ import { useAuth } from '../hooks/useAuth'
 
 type Level = 'primary' | 'secondary' | 'advanced'
 type ClassRow = { id: string; name: string; level: Level; academic_year_id: string | null }
-type YearRow = { id: string; name: string; is_current: boolean }
+type YearRow = { id: string; name: string; is_current: boolean; starts_on?: string | null; ends_on?: string | null }
 type Subject = { id: string; name: string; code: string | null; level: Level; is_compulsory: boolean; is_offered: boolean; subject_kind?: string }
 type Combination = { id: string; class_id: string; academic_year_id: string; name: string; code: string }
 type CombinationSubject = { combination_id: string; subject_id: string; class_id: string; academic_year_id: string }
@@ -32,7 +32,7 @@ type HistoryRow = {
   id: string; action: 'added' | 'removed'; source: string; created_at: string
   actor: string; subject: { name: string; code: string | null } | null
 }
-type Tab = 'base' | 'optionalExcel' | 'matrix' | 'manage'
+type Tab = 'base' | 'manual' | 'optionalExcel' | 'matrix' | 'manage'
 
 const levelNames: Record<Level, string> = { primary: 'Primary', secondary: 'Secondary', advanced: 'Advanced' }
 const cleanCell = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ')
@@ -132,6 +132,11 @@ export default function StudentRegistration() {
   const [selectedStudent, setSelectedStudent] = useState<ManagedStudent | null>(null)
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [manualSubjectId, setManualSubjectId] = useState('')
+  const [manualName, setManualName] = useState('')
+  const [manualGender, setManualGender] = useState<'male' | 'female'>('male')
+  const [manualClassId, setManualClassId] = useState('')
+  const [manualCombinationId, setManualCombinationId] = useState('')
+  const [manualSubjectIds, setManualSubjectIds] = useState<string[]>([])
 
   const loadBootstrap = useCallback(async () => {
     setLoading(true)
@@ -154,6 +159,22 @@ export default function StudentRegistration() {
 
   const activeYear = useMemo(() => bootstrap?.years.find(y => y.is_current) || null, [bootstrap])
   const availableSubjects = useMemo(() => (bootstrap?.subjects || []).filter(s => s.is_offered), [bootstrap])
+  const currentClasses = useMemo(
+    () => (bootstrap?.classes || []).filter(c => !activeYear || !c.academic_year_id || c.academic_year_id === activeYear.id),
+    [bootstrap, activeYear],
+  )
+  const selectedManualClass = useMemo(
+    () => currentClasses.find(c => c.id === manualClassId) || null,
+    [currentClasses, manualClassId],
+  )
+  const manualCombinations = useMemo(
+    () => (bootstrap?.combinations || []).filter(c => c.class_id === manualClassId && (!activeYear || c.academic_year_id === activeYear.id)),
+    [bootstrap, manualClassId, activeYear],
+  )
+  const manualSelectableSubjects = useMemo(
+    () => availableSubjects.filter(s => !!selectedManualClass && s.level === selectedManualClass.level && !s.is_compulsory),
+    [availableSubjects, selectedManualClass],
+  )
   const optionalSubjects = useMemo(() => availableSubjects.filter(s => !s.is_compulsory), [availableSubjects])
   const selectedClass = useMemo(
     () => bootstrap?.classes.find(c => c.id === selectedStudent?.class_id) || null,
@@ -178,6 +199,44 @@ export default function StudentRegistration() {
     else if (next === 'optionalExcel') setSearchParams({ action: 'optional' })
     else if (next === 'matrix') setSearchParams({ action: 'matrix' })
     else setSearchParams({})
+  }
+
+
+  async function saveManualStudent(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      if (!manualName.trim() || manualName.trim().length < 2) throw new Error('Andika jina kamili la mwanafunzi.')
+      if (!manualClassId) throw new Error('Chagua darasa la mwanafunzi.')
+      if (selectedManualClass?.level === 'advanced' && !manualCombinationId) {
+        throw new Error('Chagua Combination ya mwanafunzi wa Advanced.')
+      }
+      const result = await callStudentApi<any>({
+        action: 'manual-register',
+        record: {
+          name: manualName.trim(),
+          gender: manualGender,
+          class_id: manualClassId,
+          subject_ids: manualSubjectIds,
+          combination_id: manualCombinationId || null,
+        },
+      })
+      const created = result?.students?.[0]
+      const displayName = created?.name || manualName.trim()
+      const numberText = created?.student_number ? ' kwa namba ' + created.student_number : ''
+      setNotice('Mwanafunzi ' + displayName + ' amesajiliwa' + numberText + '.')
+      setManualName('')
+      setManualGender('male')
+      setManualClassId('')
+      setManualCombinationId('')
+      setManualSubjectIds([])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Imeshindikana kusajili mwanafunzi.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   function resolveClass(name: string) {
@@ -505,6 +564,7 @@ export default function StudentRegistration() {
             <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 sm:grid-cols-4">
               {([
                 ['base', '1. Excel ya msingi'],
+                ['manual', '2. Sajili kwa mkono'],
                 ['optionalExcel', '2. Masomo ya hiari'],
                 ['matrix', '3. Excel ya tiki'],
                 ['manage', '4. Simamia masomo'],
@@ -514,6 +574,52 @@ export default function StudentRegistration() {
                 </button>
               ))}
             </nav>
+
+            {tab === 'manual' && <section className="space-y-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div>
+                  <h2 className="text-lg font-black text-slate-900">Sajili mwanafunzi kwa mkono</h2>
+                  <p className="mt-1 text-sm text-slate-500">Andika jina, chagua jinsia na darasa. Masomo ya lazima yataongezwa yenyewe.</p>
+                </div>
+                <form onSubmit={saveManualStudent} className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-bold text-slate-700 sm:col-span-2">Jina kamili la mwanafunzi
+                    <input required minLength={2} maxLength={160} value={manualName} onChange={e => setManualName(e.target.value)} placeholder="Mfano: Amina Juma" className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 font-normal"/>
+                  </label>
+                  <label className="text-sm font-bold text-slate-700">Jinsia
+                    <select value={manualGender} onChange={e => setManualGender(e.target.value as 'male' | 'female')} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 font-normal">
+                      <option value="male">Mwanaume</option>
+                      <option value="female">Mwanamke</option>
+                    </select>
+                  </label>
+                  <label className="text-sm font-bold text-slate-700">Darasa
+                    <select required value={manualClassId} onChange={e => { setManualClassId(e.target.value); setManualCombinationId(''); setManualSubjectIds([]) }} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 font-normal">
+                      <option value="">Chagua darasa</option>
+                      {currentClasses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </label>
+                  {selectedManualClass?.level === 'advanced' && <label className="text-sm font-bold text-slate-700 sm:col-span-2">Combination
+                    <select required value={manualCombinationId} onChange={e => setManualCombinationId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 font-normal">
+                      <option value="">Chagua Combination</option>
+                      {manualCombinations.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
+                    </select>
+                  </label>}
+                  {selectedManualClass && manualSelectableSubjects.length > 0 && <fieldset className="sm:col-span-2">
+                    <legend className="mb-2 text-sm font-bold text-slate-700">Masomo ya hiari (si lazima)</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {manualSelectableSubjects.map(subject => <label key={subject.id} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2.5 text-sm text-slate-700">
+                        <input type="checkbox" checked={manualSubjectIds.includes(subject.id)} onChange={e => setManualSubjectIds(current => e.target.checked ? [...current, subject.id] : current.filter(id => id !== subject.id))}/>
+                        <span>{subject.code ? subject.code + ' · ' : ''}{subject.name}</span>
+                      </label>)}
+                    </div>
+                  </fieldset>}
+                  {selectedManualClass && manualSelectableSubjects.length === 0 && <p className="sm:col-span-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">Hakuna somo la hiari lililowekwa kwa darasa hili. Masomo ya lazima yataongezwa kiotomatiki.</p>}
+                  <div className="flex items-center gap-2 sm:col-span-2">
+                    <button disabled={busy || !manualClassId || !manualName.trim()} className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Inasajili...' : 'Sajili mwanafunzi'}</button>
+                    <button type="button" onClick={() => { setManualName(''); setManualClassId(''); setManualCombinationId(''); setManualSubjectIds([]) }} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600">Futa</button>
+                  </div>
+                </form>
+              </div>
+            </section>}
 
             {tab === 'base' && <section className="space-y-5">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
