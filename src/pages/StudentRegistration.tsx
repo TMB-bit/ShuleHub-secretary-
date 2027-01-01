@@ -13,6 +13,7 @@ type CombinationSubject = { combination_id: string; subject_id: string; class_id
 type Bootstrap = {
   level: Level; branch_name: string; classes: ClassRow[]; subjects: Subject[]
   years: YearRow[]; combinations: Combination[]; combination_subjects: CombinationSubject[]
+  allowed_subject_ids?: string[] | null
 }
 type PreviewRow = { rowNumber: number; name: string; gender: string; className: string; subjects: string; valid: boolean }
 type ImportRecord = { name: string; gender: string; class_id: string; subject_ids: string[]; combination_id: string | null }
@@ -109,7 +110,7 @@ export default function StudentRegistration() {
   const activeYear = data?.years.find((year) => year.is_current)
   const activeOptionalSubjects = useMemo(() => {
     const inAdvancedCombination = new Set((data?.combination_subjects ?? []).map((item) => item.subject_id))
-    return subjects.filter((subject) => !subject.is_compulsory && !(data?.level === 'advanced' && inAdvancedCombination.has(subject.id)))
+    return subjects.filter((subject) => !subject.is_compulsory && !(data?.level === 'advanced' && inAdvancedCombination.has(subject.id)) && (data?.allowed_subject_ids == null || data.allowed_subject_ids.includes(subject.id)))
   }, [data, subjects])
 
   const switchTab = (next: string) => {
