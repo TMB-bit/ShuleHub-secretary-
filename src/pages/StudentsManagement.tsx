@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
@@ -25,6 +26,7 @@ const initials = (s: Student) => `${s.first_name?.[0] || ''}${s.last_name?.[0] |
 
 export default function StudentsManagement() {
   const { staff } = useAuth()
+  const navigate = useNavigate()
   const [students, setStudents] = useState<Student[]>([])
   const [classes, setClasses] = useState<ClassRow[]>([])
   const [years, setYears] = useState<YearRow[]>([])
@@ -227,7 +229,7 @@ export default function StudentsManagement() {
           </div>
           <div className="flex gap-2">
             <button onClick={exportCSV} className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">⬇ CSV</button>
-            <button onClick={() => { setEditing(null); setForm({ ...emptyForm, academic_year_id: activeYear?.id || '' }); setOpenForm(true); setError('') }}
+            <button onClick={() => navigate('/dashboard/student-registration')}
               className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-blue-800">+ Sajili</button>
           </div>
         </header>
