@@ -217,6 +217,32 @@ Deno.serve(async (req: Request) => {
     return json({ success: true, ...data });
   }
 
+
+  if (action === "manual-register") {
+    const record = body?.record ?? {};
+    const normalized = {
+      name: clean(record?.name),
+      gender: clean(record?.gender).toLowerCase(),
+      class_id: clean(record?.class_id),
+      subject_ids: Array.isArray(record?.subject_ids)
+        ? [...new Set(record.subject_ids.map((id: unknown) => clean(id)).filter(Boolean))]
+        : [],
+      combination_id: clean(record?.combination_id) || null,
+    };
+    if (!normalized.name || !normalized.class_id || !["male", "female", "other"].includes(normalized.gender)) {
+      return json({ error: "Jaza jina, jinsia na darasa la mwanafunzi." }, 400);
+    }
+    const { data, error } = await admin.rpc("register_students_batch_internal", {
+      p_school_id: staff.school_id,
+      p_branch_id: staff.branch_id,
+      p_staff_id: staff.id,
+      p_records: [normalized],
+      p_source: "manual",
+    });
+    if (error) return json({ error: error.message || "Usajili wa mwanafunzi haujakamilika." }, 400);
+    return json({ success: true, ...data });
+  }
+
   if (action === "base-import" || action === "matrix-import") {
     const records = body?.records;
     if (!Array.isArray(records) || records.length < 1 || records.length > 500) {
