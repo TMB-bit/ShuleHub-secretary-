@@ -1,0 +1,1 @@
+Database migrations for ShuleHub Secretary. The student subject registration migration was applied to the connected Supabase project.
