@@ -84,10 +84,11 @@ Deno.serve(async (req: Request) => {
     let visibleClasses = classes.data ?? [];
     if (staff.role === "teacher") {
       const { data: assignments, error: assignmentError } = await admin.from("teacher_subjects")
-        .select("class_id").eq("teacher_id", staff.teacher_id).eq("school_id", staff.school_id).eq("branch_id", staff.branch_id);
+        .select("class_id,subject_id").eq("teacher_id", staff.teacher_id).eq("school_id", staff.school_id).eq("branch_id", staff.branch_id);
       if (assignmentError) return json({ error: "Imeshindikana kuthibitisha madarasa ya mwalimu." }, 500);
       const classIds = new Set((assignments ?? []).map((item: any) => item.class_id));
       visibleClasses = visibleClasses.filter((item: any) => classIds.has(item.id));
+      var allowedSubjectIds = [...new Set((assignments ?? []).map((item: any) => item.subject_id).filter(Boolean))];
     }
     return json({
       level,
@@ -97,6 +98,7 @@ Deno.serve(async (req: Request) => {
       years: years.data ?? [],
       combinations: combinations.data ?? [],
       combination_subjects: combinationSubjects.data ?? [],
+      allowed_subject_ids: staff.role === "teacher" ? (allowedSubjectIds ?? []) : null,
     });
   }
 
