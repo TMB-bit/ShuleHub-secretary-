@@ -148,7 +148,8 @@ export default function StudentRegistration() {
 
   useEffect(() => { void loadBootstrap() }, [loadBootstrap])
   useEffect(() => {
-    setTab(searchParams.get('action') === 'subjects' ? 'manage' : 'base')
+    const action = searchParams.get('action')
+    setTab(action === 'subjects' ? 'manage' : action === 'optional' ? 'optionalExcel' : action === 'matrix' ? 'matrix' : 'base')
   }, [searchParams])
 
   const activeYear = useMemo(() => bootstrap?.years.find(y => y.is_current) || null, [bootstrap])
@@ -174,6 +175,8 @@ export default function StudentRegistration() {
     setError('')
     setNotice('')
     if (next === 'manage') setSearchParams({ action: 'subjects' })
+    else if (next === 'optionalExcel') setSearchParams({ action: 'optional' })
+    else if (next === 'matrix') setSearchParams({ action: 'matrix' })
     else setSearchParams({})
   }
 
