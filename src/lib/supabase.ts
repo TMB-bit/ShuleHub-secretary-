@@ -8,9 +8,7 @@ function readStaffToken() {
   try {
     const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')
     return typeof saved?.token === 'string' ? saved.token : ''
-  } catch {
-    return ''
-  }
+  } catch { return '' }
 }
 
 const tenantFetch: typeof fetch = async (input, init) => {
@@ -22,15 +20,14 @@ const tenantFetch: typeof fetch = async (input, init) => {
   if (target.origin === projectOrigin && target.pathname.startsWith('/rest/v1/')) {
     if (!token) {
       return new Response(JSON.stringify({
-        message: 'Kikao cha Secretary hakipo. Ingia tena kabla ya kufikia taarifa za shule.',
+        message: 'Kikao cha Secretary hakipo. Ingia tena.',
         code: 'SHULEHUB_STAFF_SESSION_REQUIRED',
-      }), { status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+      }), { status: 401, headers: { 'Content-Type': 'application/json' } })
     }
     const headers = new Headers({
       apikey: supabaseKey,
       'x-staff-token': token,
       'x-rest-path': target.pathname + target.search,
-      'Cache-Control': 'no-store',
     })
     for (const name of ['accept', 'content-type', 'prefer', 'range']) {
       const value = request.headers.get(name)
@@ -42,7 +39,6 @@ const tenantFetch: typeof fetch = async (input, init) => {
       headers,
       ...(body ? { body } : {}),
       signal: request.signal,
-      cache: 'no-store',
     })
   }
 
@@ -63,8 +59,6 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 })
 
-
-/** Resolve the active school's logo from its public storage object path. */
 export function schoolLogoUrl(path?: string | null): string {
   if (!path) return '/shulehub-logo.png'
   const value = String(path).trim()
