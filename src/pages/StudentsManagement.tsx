@@ -72,7 +72,7 @@ export default function StudentsManagement() {
       setCombinations((comboResult.data || []) as Combination[])
       setStudentSubjectAssignments((studentSubjectResult.data || []) as StudentSubjectAssignment[])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Imeshindikana kupakia wanafunzi.')
+      setError(err && typeof err === 'object' && 'message' in err ? String((err as { message?: unknown }).message || 'Imeshindikana kupakia wanafunzi.') : 'Imeshindikana kupakia wanafunzi.')
     } finally { setLoading(false) }
   }, [staff?.branch_id])
 
