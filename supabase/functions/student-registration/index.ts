@@ -45,12 +45,12 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(url, service, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: session, error: sessionError } = await admin.from("staff_sessions")
-    .select("id,staff_id,expires_at,revoked_at,staff_accounts(id,owner_user_id,school_id,branch_id,role,status,schools(status,trial_ends_at),branches(name))")
+    .select("id,staff_id,expires_at,revoked_at,staff_accounts(id,owner_user_id,school_id,branch_id,role,teacher_id,status,schools(status,trial_ends_at),branches(name))")
     .eq("token_hash", await digest(token)).is("revoked_at", null)
     .gt("expires_at", new Date().toISOString()).maybeSingle();
 
   const staff = session?.staff_accounts as any;
-  if (sessionError || !session || !staff || staff.role !== "secretary" || staff.status !== "active") {
+  if (sessionError || !session || !staff || !["secretary", "teacher"].includes(staff.role) || staff.status !== "active" || (staff.role === "teacher" && !staff.teacher_id)) {
     return json({ error: "Session haipo au akaunti hii si ya Secretary. Ingia tena." }, 401);
   }
   const school = staff.schools as any;
@@ -81,10 +81,18 @@ Deno.serve(async (req: Request) => {
     for (const result of [classes, subjects, years, combinations, combinationSubjects]) {
       if (result.error) return json({ error: "Imeshindikana kusoma madarasa na masomo ya tawi hili." }, 500);
     }
+    let visibleClasses = classes.data ?? [];
+    if (staff.role === "teacher") {
+      const { data: assignments, error: assignmentError } = await admin.from("teacher_subjects")
+        .select("class_id").eq("teacher_id", staff.teacher_id).eq("school_id", staff.school_id).eq("branch_id", staff.branch_id);
+      if (assignmentError) return json({ error: "Imeshindikana kuthibitisha madarasa ya mwalimu." }, 500);
+      const classIds = new Set((assignments ?? []).map((item: any) => item.class_id));
+      visibleClasses = visibleClasses.filter((item: any) => classIds.has(item.id));
+    }
     return json({
       level,
       branch_name: staff.branches?.name ?? "",
-      classes: classes.data ?? [],
+      classes: visibleClasses,
       subjects: subjects.data ?? [],
       years: years.data ?? [],
       combinations: combinations.data ?? [],
@@ -120,23 +128,41 @@ Deno.serve(async (req: Request) => {
     if (term.length < 2) return json({ students: [] });
     const safeTerm = term.replace(/[,%()\\]/g, " ").trim();
     if (safeTerm.length < 2) return json({ students: [] });
-    const pattern = "%" + safeTerm + "%";
+    const firstToken = safeTerm.split(/\s+/)[0];
+    const pattern = "%" + firstToken + "%";
+
+    let allowedClassIds: string[] | null = null;
+    if (staff.role === "teacher") {
+      const { data: assignments, error: assignmentError } = await admin.from("teacher_subjects")
+        .select("class_id").eq("teacher_id", staff.teacher_id)
+        .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id);
+      if (assignmentError) return json({ error: "Imeshindikana kuthibitisha madarasa ya mwalimu." }, 500);
+      allowedClassIds = [...new Set((assignments ?? []).map((item: any) => item.class_id).filter(Boolean))];
+      if (!allowedClassIds.length) return json({ students: [] });
+    }
+
     const { data: rows, error } = await admin.from("students")
       .select("id,student_number,first_name,middle_name,last_name,gender")
       .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).eq("status", "active")
       .or("first_name.ilike." + pattern + ",middle_name.ilike." + pattern + ",last_name.ilike." + pattern)
-      .order("first_name").limit(50);
+      .order("first_name").limit(100);
     if (error) return json({ error: "Imeshindikana kutafuta wanafunzi." }, 500);
     if (!rows?.length) return json({ students: [] });
 
-    const studentIds = rows.map((row: any) => row.id);
-    const { data: enrollments, error: enrollmentError } = await admin.from("student_enrollments")
+    let enrollmentQuery = admin.from("student_enrollments")
       .select("id,student_id,class_id,academic_year_id,combination_id,enrolled_at")
       .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).eq("status", "active")
-      .in("student_id", studentIds).order("enrolled_at", { ascending: false });
+      .in("student_id", rows.map((row: any) => row.id))
+      .order("enrolled_at", { ascending: false });
+    if (allowedClassIds) enrollmentQuery = enrollmentQuery.in("class_id", allowedClassIds);
+    const { data: enrollments, error: enrollmentError } = await enrollmentQuery;
     if (enrollmentError) return json({ error: "Imeshindikana kusoma madarasa ya wanafunzi." }, 500);
 
     const enrollmentRows = enrollments ?? [];
+    const visibleStudentIds = new Set(enrollmentRows.map((row: any) => row.student_id));
+    const visibleRows = rows.filter((row: any) => visibleStudentIds.has(row.id)
+      && normalize(fullName(row)).includes(normalize(safeTerm)));
+    if (!visibleRows.length) return json({ students: [] });
     const enrollmentIds = enrollmentRows.map((row: any) => row.id);
     const classIds = [...new Set(enrollmentRows.map((row: any) => row.class_id))];
     const { data: classRows } = classIds.length
@@ -158,7 +184,7 @@ Deno.serve(async (req: Request) => {
       if (!enrollmentByStudent.has(enrollment.student_id)) enrollmentByStudent.set(enrollment.student_id, enrollment);
     }
     return json({
-      students: rows.map((student: any) => {
+      students: visibleRows.map((student: any) => {
         const enrollment = enrollmentByStudent.get(student.id);
         const classRow = enrollment ? classMap.get(enrollment.class_id) : null;
         const subjectList = (assignments ?? []).filter((item: any) => item.enrollment_id === enrollment?.id)
@@ -201,20 +227,22 @@ Deno.serve(async (req: Request) => {
     if (subject.is_compulsory) return json({ error: "Hili ni somo la lazima; halihitaji kupakiwa kama la hiari." }, 400);
 
     const outcomes: any[] = [];
-    const { data: currentStudents, error: studentsError } = await admin.from("students")
-      .select("id,first_name,middle_name,last_name")
-      .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).eq("status", "active").limit(10000);
-    if (studentsError) return json({ error: "Imeshindikana kuthibitisha majina ya wanafunzi." }, 500);
-
     for (const name of names) {
-      const firstName = clean(name.split(" ")[0]);
-      const candidates = (currentStudents ?? []).filter((student: any) =>
-        normalize(fullName(student)) === normalize(name) ||
-        (normalize(student.first_name) === normalize(firstName) && normalize(fullName(student)) === normalize(name))
-      );
-      const ids = [...new Set(candidates.map((student: any) => student.id))];
+      const firstToken = clean(name.split(/\s+/)[0]);
+      const { data: candidates, error: candidateError } = await admin.from("students")
+        .select("id,first_name,middle_name,last_name")
+        .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).eq("status", "active")
+        .ilike("first_name", firstToken).limit(1000);
+      if (candidateError) {
+        outcomes.push({ name, status: "error", message: "Imeshindikana kutafuta jina hili." });
+        continue;
+      }
+      const matches = (candidates ?? []).filter((student: any) => normalize(fullName(student)) === normalize(name));
+      const ids = [...new Set(matches.map((student: any) => student.id))];
       if (ids.length !== 1) {
-        outcomes.push({ name, status: "error", message: ids.length ? "Jina hili linafanana na wanafunzi zaidi ya mmoja; tumia utafutaji wa jina kuchagua mwanafunzi." : "Mwanafunzi hakupatikana kwenye tawi hili." });
+        outcomes.push({ name, status: "error", message: ids.length
+          ? "Jina hili linafanana na wanafunzi zaidi ya mmoja."
+          : "Mwanafunzi hakupatikana kwenye tawi hili." });
         continue;
       }
       try {
@@ -236,6 +264,18 @@ Deno.serve(async (req: Request) => {
   if (action === "history") {
     const studentId = clean(body?.student_id);
     if (!studentId) return json({ error: "Chagua mwanafunzi kwanza." }, 400);
+    if (staff.role === "teacher") {
+      const { data: assignments, error: assignmentError } = await admin.from("teacher_subjects")
+        .select("class_id").eq("teacher_id", staff.teacher_id).eq("school_id", staff.school_id).eq("branch_id", staff.branch_id);
+      if (assignmentError) return json({ error: "Imeshindikana kuthibitisha madarasa ya mwalimu." }, 500);
+      const classIds = [...new Set((assignments ?? []).map((item: any) => item.class_id).filter(Boolean))];
+      const { data: enrollment } = classIds.length
+        ? await admin.from("student_enrollments").select("id")
+            .eq("student_id", studentId).eq("school_id", staff.school_id).eq("branch_id", staff.branch_id)
+            .eq("status", "active").in("class_id", classIds).maybeSingle()
+        : { data: null };
+      if (!enrollment) return json({ error: "Huna ruhusa ya kuona historia ya mwanafunzi huyu." }, 403);
+    }
     const { data: history, error: historyError } = await admin.from("student_subject_history")
       .select("id,subject_id,action,source,created_at,changed_by_staff_id")
       .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).eq("student_id", studentId)
