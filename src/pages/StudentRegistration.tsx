@@ -1,540 +1,621 @@
-import { ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as XLSX from 'xlsx'
 import AppLayout from '../components/layout/AppLayout'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../hooks/useAuth'
 
 type Level = 'primary' | 'secondary' | 'advanced'
 type ClassRow = { id: string; name: string; level: Level; academic_year_id: string | null }
-type Subject = { id: string; name: string; code: string | null; level: Level; is_compulsory: boolean; is_offered: boolean; subject_kind: string }
 type YearRow = { id: string; name: string; is_current: boolean }
+type Subject = { id: string; name: string; code: string | null; level: Level; is_compulsory: boolean; is_offered: boolean; subject_kind?: string }
 type Combination = { id: string; class_id: string; academic_year_id: string; name: string; code: string }
 type CombinationSubject = { combination_id: string; subject_id: string; class_id: string; academic_year_id: string }
 type Bootstrap = {
-  level: Level; branch_name: string; classes: ClassRow[]; subjects: Subject[]
-  years: YearRow[]; combinations: Combination[]; combination_subjects: CombinationSubject[]
-  allowed_subject_ids?: string[] | null
+  level: Level
+  branch_name: string
+  classes: ClassRow[]
+  subjects: Subject[]
+  years: YearRow[]
+  combinations: Combination[]
+  combination_subjects: CombinationSubject[]
 }
-type PreviewRow = { rowNumber: number; name: string; gender: string; className: string; subjects: string; valid: boolean }
-type ImportRecord = { name: string; gender: string; class_id: string; subject_ids: string[]; combination_id: string | null }
-type LearnerSubject = { id: string; name: string; code: string | null; assignment_id: string; is_compulsory: boolean }
-type Learner = { id: string; student_number: string; name: string; gender: string; class_id: string; combination_id: string | null; class_name: string; subjects: LearnerSubject[] }
-type HistoryRow = { id: string; action: 'added' | 'removed'; source: string; created_at: string; subject: { name: string; code: string | null } | null; actor: string }
+type ImportPayload = { name: string; gender: 'male' | 'female'; class_id: string; subject_ids: string[]; combination_id?: string | null }
+type PreviewRow = { row: number; name: string; gender: string; className: string; subjects: string; errors: string[]; payload?: ImportPayload }
+type OptionalName = { row: number; name: string; error?: string }
+type StudentSubject = { id: string; name: string; code: string | null; assignment_id: string; is_compulsory: boolean }
+type ManagedStudent = {
+  id: string; student_number: string; name: string; gender: string; class_id: string
+  combination_id: string | null; class_name: string; subjects: StudentSubject[]
+}
+type HistoryRow = {
+  id: string; action: 'added' | 'removed'; source: string; created_at: string
+  actor: string; subject: { name: string; code: string | null } | null
+}
+type Tab = 'base' | 'optionalExcel' | 'matrix' | 'manage'
 
 const levelNames: Record<Level, string> = { primary: 'Primary', secondary: 'Secondary', advanced: 'Advanced' }
-const clean = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ')
-const norm = (v: unknown) => clean(v).normalize('NFKC').toLocaleLowerCase('en')
-const ticked = (v: unknown) => ['✓', '✔', '☑', 'x', 'yes', 'y', '1', 'true', 'ndiyo', 'ndio'].includes(clean(v).toLowerCase())
-const genderValue = (value: unknown) => {
-  const v = norm(value)
-  if (['m', 'male', 'mwanaume', 'mvulana', 'boy'].includes(v)) return 'male'
-  if (['f', 'female', 'mwanamke', 'msichana', 'girl'].includes(v)) return 'female'
-  if (['other', 'nyingine'].includes(v)) return 'other'
+const cleanCell = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ')
+const normalize = (value: unknown) => cleanCell(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+const fullGender = (value: unknown): 'male' | 'female' | '' => {
+  const v = normalize(value)
+  if (['male', 'm', 'mwanaume', 'mvulana', 'boy'].includes(v)) return 'male'
+  if (['female', 'f', 'mwanamke', 'msichana', 'girl'].includes(v)) return 'female'
   return ''
 }
-const fullNameFromExcel = (row: Record<string, unknown>) => clean(row['Jina'] ?? row['Name'] ?? row['Full Name'] ?? row['Student Name'])
-const headerValue = (row: Record<string, unknown>, names: string[]) => {
-  const target = names.map(norm)
-  const key = Object.keys(row).find((x) => target.includes(norm(x)))
-  return key ? row[key] : ''
+const isTicked = (value: unknown) => ['✓', '✔', '☑', '✅', 'x', '1', 'yes', 'y', 'true', 'ndio', 'ndiyo', 'tick'].includes(cleanCell(value).toLowerCase())
+const splitNameCell = (value: unknown) => cleanCell(value).split(/[;,|\n]+/).map(v => v.trim()).filter(Boolean)
+
+async function callStudentApi<T = any>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('student-registration', { body })
+  if (error) {
+    let message = error.message || 'Huduma ya usajili haikupatikana.'
+    const context = (error as any).context
+    if (context && typeof context.json === 'function') {
+      try {
+        const responseBody = await context.json()
+        if (responseBody?.error) message = responseBody.error
+      } catch { /* retain the original function error */ }
+    }
+    throw new Error(message)
+  }
+  if (data?.error) throw new Error(String(data.error))
+  return data as T
 }
-const errorText = (error: any) => {
-  const message = error?.message || error?.details || error?.hint
-  return typeof message === 'string' ? message : 'Ombi halijakamilika. Jaribu tena.'
+
+function findHeader(headers: string[], options: string[]) {
+  const normalized = headers.map(normalize)
+  for (const option of options) {
+    const idx = normalized.findIndex(h => h === normalize(option) || h.includes(normalize(option)))
+    if (idx >= 0) return idx
+  }
+  return -1
+}
+
+function downloadWorkbook(kind: 'base' | 'optional' | 'matrix', subjects: Subject[], level: Level) {
+  let headers: string[]
+  let guide: unknown[][]
+  if (kind === 'base') {
+    headers = ['Jina', 'Jinsia', 'Darasa', 'Masomo']
+    guide = [
+      ['TEMPLATE YA USAJILI WA MSINGI'],
+      ['Jaza jina kamili, jinsia (Mwanaume/Mwanamke), na darasa kama lilivyo kwenye mfumo.'],
+      ['Masomo ni hiari kwa Primary/Secondary; mfumo utaongeza masomo yote yaliyowekwa kuwa ya lazima.'],
+      ['Kwa Advanced, weka CODE ya Combination kwenye safu ya Masomo, mfano PCM au PCB.'],
+      ['Usibadilishe majina ya vichwa vya safu. Pakia faili moja kwa kiwango/tawi lako tu.'],
+      ['Kiwango cha tawi: ' + levelNames[level]],
+    ]
+  } else if (kind === 'optional') {
+    headers = ['Jina']
+    guide = [
+      ['TEMPLATE YA KUONGEZA SOMO LA HIARI'],
+      ['Weka jina kamili la mwanafunzi kama lilivyosajiliwa tayari kwenye mfumo.'],
+      ['Chagua somo la hiari kwenye ukurasa kabla ya kupakia faili hii.'],
+      ['Majina yanayofanana kwa wanafunzi zaidi ya mmoja yatahitaji kufanyiwa marekebisho.'],
+    ]
+  } else {
+    headers = ['Jina', 'Jinsia', 'Darasa'].concat(subjects.map(s => (s.code ? s.code + ' - ' : '') + s.name))
+    guide = [
+      ['TEMPLATE YA USAJILI KWA TIKI'],
+      ['Weka ✓ au x kwenye somo analosoma mwanafunzi; acha seli tupu kwa somo asilosomea.'],
+      ['Mfumo utaongeza masomo ya lazima moja kwa moja.'],
+      ['Kwa Advanced, weka tiki kwenye masomo ya combination yote ili mfumo utambue combination sahihi.'],
+      ['Kiwango cha tawi: ' + levelNames[level]],
+    ]
+  }
+  const workbook = XLSX.utils.book_new()
+  const sheet = XLSX.utils.aoa_to_sheet([headers])
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Wanafunzi')
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(guide), 'Maelekezo')
+  const fileName = kind === 'base' ? 'template-usajili-msingi.xlsx' : kind === 'optional' ? 'template-masomo-ya-hiari.xlsx' : 'template-usajili-kwa-tiki.xlsx'
+  XLSX.writeFile(workbook, fileName)
 }
 
 export default function StudentRegistration() {
+  const { staff } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [data, setData] = useState<Bootstrap | null>(null)
+  const [tab, setTab] = useState<Tab>(searchParams.get('action') === 'subjects' ? 'manage' : 'base')
+  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null)
   const [loading, setLoading] = useState(true)
-  const [pageError, setPageError] = useState('')
-  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState(searchParams.get('tab') === 'manage' ? 'manage' : 'base')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<PreviewRow[]>([])
-  const [records, setRecords] = useState<ImportRecord[]>([])
-  const [validationErrors, setValidationErrors] = useState<string[]>([])
-  const [selectedFile, setSelectedFile] = useState('')
+  const [importMode, setImportMode] = useState<'base-import' | 'matrix-import'>('base-import')
+  const [optionalFile, setOptionalFile] = useState<File | null>(null)
+  const [optionalRows, setOptionalRows] = useState<OptionalName[]>([])
   const [optionalSubjectId, setOptionalSubjectId] = useState('')
-  const [optionalNames, setOptionalNames] = useState<string[]>([])
-  const [optionalResult, setOptionalResult] = useState<{ added: number; failed: number; outcomes: { name: string; status: string; message: string }[] } | null>(null)
-  const [search, setSearch] = useState('')
-  const [learners, setLearners] = useState<Learner[]>([])
-  const [selectedLearner, setSelectedLearner] = useState<Learner | null>(null)
-  const [manageSubjectId, setManageSubjectId] = useState('')
+  const [optionalOutcomes, setOptionalOutcomes] = useState<any[]>([])
+  const [manualQuery, setManualQuery] = useState('')
+  const [manualStudents, setManualStudents] = useState<ManagedStudent[]>([])
+  const [selectedStudent, setSelectedStudent] = useState<ManagedStudent | null>(null)
   const [history, setHistory] = useState<HistoryRow[]>([])
-  const [showHistory, setShowHistory] = useState(false)
-
-  const invoke = useCallback(async (body: Record<string, unknown>) => {
-    const { data: result, error } = await supabase.functions.invoke('student-registration', { body })
-    if (error) {
-      let message = error.message || 'Imeshindikana kuwasiliana na huduma ya usajili.'
-      try {
-        const response = (error as any).context
-        if (response && typeof response.json === 'function') {
-          const payload = await response.json()
-          if (payload?.error) message = payload.error
-        }
-      } catch { /* use the original error */ }
-      throw new Error(message)
-    }
-    if (result?.error) throw new Error(result.error)
-    return result
-  }, [])
+  const [manualSubjectId, setManualSubjectId] = useState('')
 
   const loadBootstrap = useCallback(async () => {
     setLoading(true)
-    setPageError('')
+    setError('')
     try {
-      const result = await invoke({ action: 'bootstrap' }) as Bootstrap
-      setData(result)
-      const firstOptional = result.subjects.find((s) => !s.is_compulsory)?.id || ''
-      setOptionalSubjectId((current) => current || firstOptional)
-    } catch (error) {
-      setPageError(errorText(error))
+      const data = await callStudentApi<Bootstrap>({ action: 'bootstrap' })
+      setBootstrap(data)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Imeshindikana kupakia taarifa za usajili.')
     } finally {
       setLoading(false)
     }
-  }, [invoke])
+  }, [])
 
   useEffect(() => { void loadBootstrap() }, [loadBootstrap])
-
   useEffect(() => {
-    const requested = searchParams.get('tab')
-    if (requested === 'manage' || requested === 'base' || requested === 'matrix' || requested === 'optional') setTab(requested)
+    const action = searchParams.get('action')
+    setTab(action === 'subjects' ? 'manage' : action === 'optional' ? 'optionalExcel' : action === 'matrix' ? 'matrix' : 'base')
   }, [searchParams])
 
-  const classes = data?.classes ?? []
-  const subjects = data?.subjects ?? []
-  const compulsory = subjects.filter((s) => s.is_compulsory)
-  const activeYear = data?.years.find((year) => year.is_current)
-  const activeOptionalSubjects = useMemo(() => subjects.filter((subject) =>
-    !subject.is_compulsory && (data?.allowed_subject_ids == null || data.allowed_subject_ids.includes(subject.id))
-  ), [data, subjects])
+  const activeYear = useMemo(() => bootstrap?.years.find(y => y.is_current) || null, [bootstrap])
+  const availableSubjects = useMemo(() => (bootstrap?.subjects || []).filter(s => s.is_offered), [bootstrap])
+  const optionalSubjects = useMemo(() => availableSubjects.filter(s => !s.is_compulsory), [availableSubjects])
+  const selectedClass = useMemo(
+    () => bootstrap?.classes.find(c => c.id === selectedStudent?.class_id) || null,
+    [bootstrap, selectedStudent],
+  )
+  const alreadyAssignedIds = useMemo(
+    () => new Set((selectedStudent?.subjects || []).map(s => s.id)),
+    [selectedStudent],
+  )
+  const manualOptionalSubjects = useMemo(
+    () => optionalSubjects.filter(s => (!selectedClass || s.level === selectedClass.level) && !alreadyAssignedIds.has(s.id)),
+    [optionalSubjects, selectedClass, alreadyAssignedIds],
+  )
+  const validPreview = useMemo(() => preview.filter(r => !r.errors.length && r.payload), [preview])
+  const invalidPreviewCount = preview.length - validPreview.length
 
-  const switchTab = (next: string) => {
+  function chooseTab(next: Tab) {
     setTab(next)
-    setPreview([])
-    setRecords([])
-    setValidationErrors([])
-    setSelectedFile('')
+    setError('')
     setNotice('')
-    setPageError('')
-    setSearchParams(next === 'base' ? {} : { tab: next })
+    if (next === 'manage') setSearchParams({ action: 'subjects' })
+    else if (next === 'optionalExcel') setSearchParams({ action: 'optional' })
+    else if (next === 'matrix') setSearchParams({ action: 'matrix' })
+    else setSearchParams({})
   }
 
-  const downloadTemplate = (kind: 'base' | 'optional' | 'matrix') => {
-    if (!data) return
-    let rows: Record<string, unknown>[]
-    let filename: string
-    if (kind === 'optional') {
-      rows = [{ Jina: 'Asha Juma' }, { Jina: 'Baraka John' }]
-      filename = 'template-masomo-ya-hiari.xlsx'
-    } else if (kind === 'matrix') {
-      const headers = ['Jina', 'Jinsia', 'Darasa', ...subjects.map((s) => s.code || s.name)]
-      const sample: Record<string, unknown> = { Jina: 'Asha Juma', Jinsia: 'M', Darasa: classes[0]?.name || '' }
-      subjects.forEach((s) => { sample[s.code || s.name] = '' })
-      rows = [sample]
-      filename = 'template-usajili-wa-tiki.xlsx'
-      const sheet = XLSX.utils.json_to_sheet(rows, { header: headers })
-      const book = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(book, sheet, 'Wanafunzi')
-      XLSX.writeFile(book, filename)
-      return
-    } else {
-      rows = [
-        { Jina: 'Asha Juma', Jinsia: 'M', Darasa: classes[0]?.name || '', Masomo: data.level === 'advanced' ? (data.combinations[0]?.code || '') : '' },
-        { Jina: 'Baraka John', Jinsia: 'F', Darasa: classes[0]?.name || '', Masomo: '' },
-      ]
-      filename = 'template-usajili-wa-msingi.xlsx'
+  function resolveClass(name: string) {
+    if (!bootstrap) return null
+    const matches = bootstrap.classes.filter(c => normalize(c.name) === normalize(name))
+    if (matches.length <= 1) return matches[0] || null
+    const preferred = matches.filter(c => !activeYear || !c.academic_year_id || c.academic_year_id === activeYear.id)
+    return preferred.length === 1 ? preferred[0] : null
+  }
+
+  function findSubject(token: string) {
+    if (!bootstrap) return null
+    const key = normalize(token)
+    return bootstrap.subjects.find(s => normalize(s.code) === key || normalize(s.name) === key) || null
+  }
+
+  function findCombination(classId: string, value: string, selectedIds: string[]) {
+    if (!bootstrap) return null
+    const combinations = bootstrap.combinations.filter(c => c.class_id === classId)
+    const key = normalize(value)
+    const direct = combinations.find(c => normalize(c.code) === key || normalize(c.name) === key)
+    if (direct) return direct
+    const selected = new Set(selectedIds)
+    const matches = combinations.filter(c => {
+      const ids = bootstrap.combination_subjects.filter(x => x.combination_id === c.id && x.class_id === classId).map(x => x.subject_id)
+      return ids.length > 0 && ids.every(id => selected.has(id))
+    })
+    return matches.length === 1 ? matches[0] : null
+  }
+
+  async function readGrid(selectedFile: File) {
+    const workbook = XLSX.read(await selectedFile.arrayBuffer(), { type: 'array' })
+    const sheetName = workbook.SheetNames[0]
+    if (!sheetName) throw new Error('Excel haina ukurasa wenye taarifa.')
+    return XLSX.utils.sheet_to_json(sheetName ? workbook.Sheets[sheetName] : {}, { header: 1, defval: '', raw: false }) as unknown[][]
+  }
+
+  async function prepareBasePreview(selectedFile: File, kind: 'base-import' | 'matrix-import') {
+    if (!bootstrap) throw new Error('Taarifa za tawi hazijapakiwa.')
+    const grid = await readGrid(selectedFile)
+    if (grid.length < 2) throw new Error('Excel haina mistari ya wanafunzi.')
+    const headers = (grid[0] || []).map(cleanCell)
+    const nameIdx = findHeader(headers, ['jina', 'jina kamili', 'jina la mwanafunzi'])
+    const genderIdx = findHeader(headers, ['jinsia', 'gender'])
+    const classIdx = findHeader(headers, ['darasa', 'kidato', 'class'])
+    const subjectsIdx = findHeader(headers, ['masomo', 'subjects', 'combination'])
+    if (nameIdx < 0 || genderIdx < 0 || classIdx < 0) {
+      throw new Error('Excel lazima iwe na safu za Jina, Jinsia na Darasa.')
     }
-    const book = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), 'Wanafunzi')
-    XLSX.writeFile(book, filename)
-  }
+    const subjectColumns = kind === 'matrix-import'
+      ? headers.map((header, index) => ({ index, subject: bootstrap.subjects.find(s => {
+          const key = normalize(header)
+          return key === normalize(s.code) || key === normalize(s.name) || (!!s.code && key.startsWith(normalize(s.code)))
+        }) })).filter(item => item.subject)
+      : []
 
-  const readFirstSheet = async (file: File) => {
-    const bytes = await file.arrayBuffer()
-    const workbook = XLSX.read(bytes, { type: 'array' })
-    const first = workbook.SheetNames[0]
-    if (!first) throw new Error('Excel haina sheet yenye taarifa.')
-    return XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[first], { defval: '', raw: false })
-  }
-
-  const mapStudentRows = (rows: Record<string, unknown>[], kind: 'base' | 'matrix') => {
-    const errors: string[] = []
-    const parsed: ImportRecord[] = []
-    const previews: PreviewRow[] = []
+    const rows: PreviewRow[] = []
     const seen = new Set<string>()
-    const classMap = new Map(classes.map((c) => [norm(c.name), c]))
-    const subjectMap = new Map<string, Subject>()
-    subjects.forEach((subject) => {
-      subjectMap.set(norm(subject.name), subject)
-      if (subject.code) subjectMap.set(norm(subject.code), subject)
-    })
-    const subjectHeaderKeys = new Set(subjects.map((s) => norm(s.code || s.name)))
+    for (let i = 1; i < grid.length; i++) {
+      const row = grid[i] || []
+      if (row.every(cell => !cleanCell(cell))) continue
+      const name = cleanCell(row[nameIdx])
+      const gender = fullGender(row[genderIdx])
+      const className = cleanCell(row[classIdx])
+      const errors: string[] = []
+      const cls = resolveClass(className)
+      if (!name) errors.push('Jina halijawekwa.')
+      if (!gender) errors.push('Jinsia iwe Mwanaume au Mwanamke.')
+      if (!className) errors.push('Darasa halijawekwa.')
+      else if (!cls) errors.push('Darasa halijatambuliwa au lina utata. Tumia jina la darasa kama lilivyo kwenye mfumo.')
+      const subjectIds: string[] = []
+      let combinationId: string | null = null
+      let subjectLabel = ''
 
-    rows.forEach((row, index) => {
-      const rowNumber = index + 2
-      const name = fullNameFromExcel(row)
-      const gender = genderValue(headerValue(row, ['Jinsia', 'Gender', 'Sex']))
-      const className = clean(headerValue(row, ['Darasa', 'Class', 'Kidato', 'Form', 'Standard']))
-      const classRow = classMap.get(norm(className))
-      const rowErrors: string[] = []
-      if (!name || name.length < 2) rowErrors.push('Jina halijajazwa.')
-      if (!gender) rowErrors.push('Jinsia lazima iwe M au F (au Male/Female).')
-      if (!classRow) rowErrors.push('Darasa halitambuliki: ' + (className || 'halijajazwa') + '.')
-      if (classRow && classRow.level !== data?.level) rowErrors.push('Darasa halilingani na ngazi ya Secretary.')
-      const duplicateKey = norm(name) + '|' + (classRow?.id || norm(className))
-      if (name && seen.has(duplicateKey)) rowErrors.push('Jina hili limejirudia kwenye darasa hili ndani ya Excel.')
-      if (name) seen.add(duplicateKey)
-
-      const requestedSubjects: string[] = []
-      const combinationTokens: string[] = []
-      if (kind === 'base') {
-        const rawSubjects = clean(headerValue(row, ['Masomo', 'Subjects', 'Combination']))
-        if (rawSubjects) {
-          rawSubjects.split(/[;,|]/).map(clean).filter(Boolean).forEach((token) => {
-            const combination = data?.combinations.find((c) => norm(c.code) === norm(token) || norm(c.name) === norm(token))
-            if (combination) combinationTokens.push(combination.id)
-            else {
-              const subject = subjectMap.get(norm(token))
-              if (!subject) rowErrors.push('Somo/Combination halitambuliki: ' + token + '.')
-              else if (classRow && subject.level !== classRow.level) rowErrors.push('Somo ' + token + ' si la ngazi hii.')
-              else requestedSubjects.push(subject.id)
-            }
-          })
-        }
-      } else {
-        Object.keys(row).forEach((header) => {
-          const subject = subjectMap.get(norm(header))
-          if (subject && ticked(row[header])) requestedSubjects.push(subject.id)
-          else if (!subject && ticked(row[header]) && !['jina', 'name', 'jinsia', 'gender', 'sex', 'darasa', 'class', 'kidato', 'form', 'standard'].includes(norm(header))) {
-            rowErrors.push('Safu ya somo halitambuliki: ' + header + '.')
+      if (cls && kind === 'base-import') {
+        const subjectCell = subjectsIdx >= 0 ? cleanCell(row[subjectsIdx]) : ''
+        subjectLabel = subjectCell || (bootstrap.level === 'advanced' ? 'Combination haijawekwa' : 'Masomo ya lazima')
+        if (cls.level === 'advanced') {
+          if (!subjectCell) errors.push('Kwa Advanced, weka Combination code kwenye safu ya Masomo.')
+          else {
+            const comboTokens = splitNameCell(subjectCell)
+            const selected = comboTokens.map(findSubject).filter(Boolean) as Subject[]
+            const directCombo = findCombination(cls.id, subjectCell, selected.map(s => s.id))
+            const combo = directCombo || findCombination(cls.id, '', selected.map(s => s.id))
+            if (!combo) errors.push('Combination haijatambuliwa kwa darasa hili. Weka code sahihi ya Combination.')
+            else combinationId = combo.id
+            for (const s of selected) subjectIds.push(s.id)
           }
-        })
-      }
-
-      let combinationId: string | null = combinationTokens[0] || null
-      if (combinationTokens.length > 1) rowErrors.push('Chagua Combination moja tu kwa mwanafunzi.')
-      if (classRow && data?.level === 'advanced') {
-        const yearId = classRow.academic_year_id || activeYear?.id
-        const combos = data.combinations.filter((c) => c.class_id === classRow.id && c.academic_year_id === yearId)
-        const combinationIds = new Set(combos.map((c) => c.id))
-        if (combinationId && !combinationIds.has(combinationId)) rowErrors.push('Combination haijawekwa kwa darasa na mwaka huu.')
-        if (!combinationId) {
-          const selected = new Set(requestedSubjects)
-          const inferred = combos.filter((combo) => {
-            const ids = data.combination_subjects.filter((cs) => cs.combination_id === combo.id).map((cs) => cs.subject_id)
-            return ids.length > 0 && ids.every((id) => selected.has(id))
-          })
-          if (inferred.length === 1) combinationId = inferred[0].id
-          else if (combos.length === 1) combinationId = combos[0].id
-          else rowErrors.push('Chagua Combination kwa kuandika code/jina lake kwenye Masomo au tia tiki masomo yake yote.')
+        } else if (subjectCell) {
+          const tokens = splitNameCell(subjectCell)
+          for (const token of tokens) {
+            const subject = findSubject(token)
+            if (!subject) errors.push('Somo "' + token + '" halijatambuliwa.')
+            else if (subject.level !== cls.level || !subject.is_offered) errors.push('Somo "' + token + '" halitolewi kwenye ngazi hii.')
+            else subjectIds.push(subject.id)
+          }
         }
-      } else if (combinationId && classRow && data?.level !== 'advanced') {
-        rowErrors.push('Combination inatumika kwa Advanced pekee.')
       }
 
-      if (combinationId && classRow) {
-        const comboSubjects = data?.combination_subjects.filter((cs) => cs.combination_id === combinationId).map((cs) => cs.subject_id) ?? []
-        comboSubjects.forEach((id) => requestedSubjects.push(id))
+      if (cls && kind === 'matrix-import') {
+        const chosen = subjectColumns.filter(item => isTicked(row[item.index])).map(item => item.subject as Subject)
+        subjectLabel = chosen.length ? chosen.map(s => s.code || s.name).join(', ') : 'Masomo ya lazima'
+        for (const subject of chosen) {
+          if (subject.level !== cls.level || !subject.is_offered) errors.push('Somo "' + subject.name + '" halitolewi kwenye ngazi ya darasa hili.')
+          else subjectIds.push(subject.id)
+        }
+        if (cls.level === 'advanced') {
+          const combo = findCombination(cls.id, '', subjectIds)
+          if (!combo) errors.push('Tiki za masomo hazilingani na Combination yoyote ya darasa hili.')
+          else combinationId = combo.id
+        }
       }
-      const subjectIds = [...new Set(requestedSubjects)]
-      const previewSubjectNames = subjectIds.map((id) => subjects.find((s) => s.id === id)?.code || subjects.find((s) => s.id === id)?.name || id)
-      const valid = rowErrors.length === 0
-      rowErrors.forEach((message) => errors.push('Mstari ' + rowNumber + ': ' + message))
-      previews.push({
-        rowNumber, name, gender: gender === 'male' ? 'Mwanaume' : gender === 'female' ? 'Mwanamke' : '—',
-        className, subjects: previewSubjectNames.join(', ') || (data?.level === 'advanced' ? (data.combinations.find((c) => c.id === combinationId)?.code || 'Combination') : 'Masomo ya lazima yataongezwa'),
-        valid,
-      })
-      if (valid && classRow) parsed.push({ name, gender, class_id: classRow.id, subject_ids: subjectIds, combination_id: combinationId })
-    })
-    return { errors, parsed, previews }
-  }
 
-  const handleBaseFile = async (event: ChangeEvent<HTMLInputElement>, kind: 'base' | 'matrix') => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setBusy(true)
-    setPageError('')
-    setNotice('')
-    setOptionalResult(null)
-    try {
-      const rows = await readFirstSheet(file)
-      if (!rows.length) throw new Error('Excel haina wanafunzi.')
-      const result = mapStudentRows(rows, kind)
-      setPreview(result.previews)
-      setRecords(result.parsed)
-      setValidationErrors(result.errors)
-      setSelectedFile(file.name)
-      if (!result.errors.length) setNotice('Uhakiki umekamilika. Hakuna kosa lililopatikana.')
-    } catch (error) {
-      setPageError(errorText(error))
-      setPreview([])
-      setRecords([])
-      setValidationErrors([])
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const importBase = async () => {
-    if (!records.length || validationErrors.length) return
-    setBusy(true)
-    setPageError('')
-    setNotice('')
-    try {
-      const result = await invoke({ action: tab === 'matrix' ? 'matrix-import' : 'base-import', records })
-      setNotice('Usajili umekamilika: wanafunzi ' + result.created + ' wamehifadhiwa pamoja na masomo yao.')
-      setPreview([])
-      setRecords([])
-      setValidationErrors([])
-      setSelectedFile('')
-      await loadBootstrap()
-    } catch (error) {
-      setPageError(errorText(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleOptionalFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setBusy(true)
-    setPageError('')
-    setNotice('')
-    setOptionalResult(null)
-    try {
-      const rows = await readFirstSheet(file)
-      const names = rows.map((row) => fullNameFromExcel(row)).filter(Boolean)
-      const missing = rows.length - names.length
-      if (!names.length) throw new Error('Hakuna majina yaliyopatikana. Excel iwe na safu ya Jina pekee.')
-      if (missing) throw new Error('Kuna mistari ' + missing + ' isiyo na jina. Rekebisha Excel kisha pakia tena.')
-      if (!optionalSubjectId) throw new Error('Chagua somo la hiari kwanza.')
-      setOptionalNames(names)
-      setSelectedFile(file.name)
-    } catch (error) {
-      setPageError(errorText(error))
-      setOptionalNames([])
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const importOptional = async () => {
-    if (!optionalNames.length || !optionalSubjectId) return
-    setBusy(true)
-    setPageError('')
-    setNotice('')
-    try {
-      const result = await invoke({ action: 'optional-import', subject_id: optionalSubjectId, names: optionalNames })
-      setOptionalResult(result)
-      setNotice('Upakiaji umekamilika: walioongezewa somo ' + result.added + '; wenye makosa ' + result.failed + '.')
-      setOptionalNames([])
-      setSelectedFile('')
-    } catch (error) {
-      setPageError(errorText(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  useEffect(() => {
-    let active = true
-    const timer = window.setTimeout(async () => {
-      if (tab !== 'manage' || search.trim().length < 2) {
-        if (active) setLearners([])
-        return
+      if (cls && cls.level === 'advanced' && !combinationId && !errors.some(e => e.includes('Combination'))) {
+        errors.push('Mwanafunzi wa Advanced lazima awe na Combination.')
       }
+      const duplicateKey = cls ? normalize(name) + ':' + cls.id : ''
+      if (duplicateKey && seen.has(duplicateKey)) errors.push('Jina hili limejirudia kwenye darasa hili ndani ya Excel.')
+      if (duplicateKey) seen.add(duplicateKey)
+
+      const payload: ImportPayload | undefined = cls && gender && name && !errors.length
+        ? { name, gender, class_id: cls.id, subject_ids: [...new Set(subjectIds)], combination_id: combinationId }
+        : undefined
+      rows.push({ row: i + 1, name, gender: gender || cleanCell(row[genderIdx]), className, subjects: subjectLabel, errors, payload })
+    }
+    if (!rows.length) throw new Error('Hakuna mistari ya wanafunzi kwenye Excel.')
+    if (rows.length > 500) throw new Error('Pakia wanafunzi wasiozidi 500 kwa mara moja.')
+    setPreview(rows)
+    setImportMode(kind)
+    setNotice('Uhakiki umekamilika: ' + validPreviewCount(rows) + ' sahihi, ' + rows.filter(r => r.errors.length).length + ' zenye makosa.')
+  }
+
+  function validPreviewCount(rows: PreviewRow[]) {
+    return rows.filter(r => !r.errors.length && r.payload).length
+  }
+
+  async function handleBaseFile(event: ChangeEvent<HTMLInputElement>, kind: 'base-import' | 'matrix-import') {
+    const selected = event.target.files?.[0] || null
+    setFile(selected)
+    setPreview([])
+    setError('')
+    setNotice('')
+    if (selected) {
+      setBusy(true)
       try {
-        const result = await invoke({ action: 'search-students', query: search })
-        if (active) setLearners(result.students ?? [])
-      } catch (error) {
-        if (active) setPageError(errorText(error))
+        await prepareBasePreview(selected, kind)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Imeshindikana kusoma Excel.')
+      } finally {
+        setBusy(false)
       }
-    }, 300)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [search, tab, invoke])
-
-  const selectLearner = (learner: Learner) => {
-    setSelectedLearner(learner)
-    setManageSubjectId('')
-    setShowHistory(false)
-    setHistory([])
-    setPageError('')
-  }
-
-  const refreshLearner = async (learnerId: string) => {
-    const result = await invoke({ action: 'search-students', query: selectedLearner?.name || '' })
-    const fresh = (result.students ?? []).find((item: Learner) => item.id === learnerId)
-    if (fresh) {
-      setSelectedLearner(fresh)
-      setLearners(result.students ?? [])
     }
+    event.target.value = ''
   }
 
-  const changeSubject = async (operation: 'add' | 'remove', subjectId: string) => {
-    if (!selectedLearner || !subjectId) return
+  async function saveBaseImport() {
+    const rows = validPreview
+    if (!rows.length) { setError('Hakuna mwanafunzi sahihi wa kuhifadhi.'); return }
     setBusy(true)
-    setPageError('')
+    setError('')
     setNotice('')
     try {
-      await invoke({ action: 'manage-subject', student_id: selectedLearner.id, subject_id: subjectId, operation })
-      setNotice(operation === 'add' ? 'Somo limeongezwa.' : 'Somo limeondolewa.')
-      await refreshLearner(selectedLearner.id)
-      if (showHistory) await loadHistory(selectedLearner.id)
-    } catch (error) {
-      setPageError(errorText(error))
+      const result = await callStudentApi<any>({
+        action: importMode,
+        records: rows.map(r => r.payload),
+      })
+      setNotice('Usajili umekamilika. Wanafunzi ' + result.created + ' wamesajiliwa na masomo yao yamepangwa.')
+      setPreview([])
+      setFile(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Usajili haujakamilika.')
     } finally {
       setBusy(false)
     }
   }
 
-  const loadHistory = async (studentId: string) => {
+  async function handleOptionalFile(event: ChangeEvent<HTMLInputElement>) {
+    const selected = event.target.files?.[0] || null
+    setOptionalFile(selected)
+    setOptionalRows([])
+    setOptionalOutcomes([])
+    setError('')
+    setNotice('')
+    if (selected) {
+      setBusy(true)
+      try {
+        const grid = await readGrid(selected)
+        if (grid.length < 2) throw new Error('Excel haina majina ya wanafunzi.')
+        const headers = (grid[0] || []).map(cleanCell)
+        const nameIdx = findHeader(headers, ['jina', 'jina kamili', 'jina la mwanafunzi'])
+        if (nameIdx < 0) throw new Error('Excel hii lazima iwe na safu moja yenye kichwa Jina.')
+        const names: OptionalName[] = []
+        const seen = new Set<string>()
+        for (let i = 1; i < grid.length; i++) {
+          const name = cleanCell((grid[i] || [])[nameIdx])
+          if (!name) continue
+          const key = normalize(name)
+          names.push({ row: i + 1, name, error: seen.has(key) ? 'Jina limejirudia kwenye Excel.' : undefined })
+          seen.add(key)
+        }
+        if (!names.length) throw new Error('Hakuna majina yaliyopatikana kwenye Excel.')
+        if (names.length > 500) throw new Error('Pakia majina yasiyozidi 500 kwa mara moja.')
+        setOptionalRows(names)
+        setNotice('Majina ' + names.length + ' yamesomwa. Mfumo utathibitisha kila mwanafunzi kabla ya kuongeza somo.')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Imeshindikana kusoma Excel.')
+      } finally {
+        setBusy(false)
+      }
+    }
+    event.target.value = ''
+  }
+
+  async function saveOptionalImport() {
+    if (!optionalSubjectId) { setError('Chagua somo la hiari kwanza.'); return }
+    const names = optionalRows.filter(r => !r.error).map(r => r.name)
+    if (!names.length) { setError('Hakuna majina sahihi ya kuingiza.'); return }
+    setBusy(true)
+    setError('')
+    setNotice('')
     try {
-      const result = await invoke({ action: 'history', student_id: studentId })
-      setHistory(result.history ?? [])
-      setShowHistory(true)
-    } catch (error) {
-      setPageError(errorText(error))
+      const result = await callStudentApi<any>({ action: 'optional-import', subject_id: optionalSubjectId, names })
+      setOptionalOutcomes(result.outcomes || [])
+      setNotice('Somo ' + result.subject + ': limeongezwa kwa wanafunzi ' + result.added + '. Zilizoshindwa: ' + result.failed + '.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Imeshindikana kuongeza somo.')
+    } finally {
+      setBusy(false)
     }
   }
 
-  const formatDate = (date: string) => new Date(date).toLocaleString('sw-TZ', { dateStyle: 'medium', timeStyle: 'short' })
-  const sourceName: Record<string, string> = { base_excel: 'Excel ya msingi', matrix_excel: 'Excel ya tiki', optional_excel: 'Excel ya masomo ya hiari', manual: 'Usimamizi wa moja kwa moja' }
+  async function searchForStudent(event: FormEvent) {
+    event.preventDefault()
+    if (manualQuery.trim().length < 2) { setError('Andika angalau herufi mbili kutafuta mwanafunzi.'); return }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    setSelectedStudent(null)
+    setHistory([])
+    try {
+      const result = await callStudentApi<{ students: ManagedStudent[] }>({ action: 'search-students', query: manualQuery.trim() })
+      setManualStudents(result.students || [])
+      if (!(result.students || []).length) setNotice('Hakuna mwanafunzi aliyepatikana kwa jina hilo kwenye tawi lako.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Imeshindikana kutafuta mwanafunzi.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function selectStudent(student: ManagedStudent) {
+    setSelectedStudent(student)
+    setManualSubjectId('')
+    setError('')
+    try {
+      const result = await callStudentApi<{ history: HistoryRow[] }>({ action: 'history', student_id: student.id })
+      setHistory(result.history || [])
+    } catch (err) {
+      setHistory([])
+      setError(err instanceof Error ? err.message : 'Imeshindikana kupakia historia.')
+    }
+  }
+
+  async function refreshSelected(student: ManagedStudent) {
+    const [searchResult, historyResult] = await Promise.all([
+      callStudentApi<{ students: ManagedStudent[] }>({ action: 'search-students', query: student.name }),
+      callStudentApi<{ history: HistoryRow[] }>({ action: 'history', student_id: student.id }),
+    ])
+    const fresh = (searchResult.students || []).find(s => s.id === student.id) || student
+    setSelectedStudent(fresh)
+    setManualStudents(current => current.map(s => s.id === fresh.id ? fresh : s))
+    setHistory(historyResult.history || [])
+  }
+
+  async function changeManualSubject(operation: 'add' | 'remove', subjectId: string) {
+    if (!selectedStudent) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await callStudentApi({ action: 'manage-subject', student_id: selectedStudent.id, subject_id: subjectId, operation })
+      await refreshSelected(selectedStudent)
+      setNotice(operation === 'add' ? 'Somo la hiari limeongezwa.' : 'Somo la hiari limeondolewa.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Imeshindikana kubadilisha somo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const sourceLabel = (source: string) => ({
+    base_excel: 'Excel ya msingi',
+    matrix_excel: 'Excel ya tiki',
+    optional_excel: 'Excel ya masomo ya hiari',
+    manual: 'Mabadiliko ya mkono',
+  }[source] || source)
+  const dateLabel = (value: string) => new Date(value).toLocaleString('sw-TZ', { dateStyle: 'medium', timeStyle: 'short' })
 
   return (
     <AppLayout>
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 pb-12">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-blue-700">Wanafunzi / Usajili</p>
-            <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Sajili wanafunzi</h1>
-            <p className="mt-1 text-sm text-slate-500">Ngazi: {data ? levelNames[data.level] : 'Inapakia…'} · Taarifa za msingi: jina, jinsia, darasa na masomo.</p>
+      <main className="mx-auto max-w-7xl space-y-6 pb-10">
+        <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-6 text-white shadow-lg">
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-cyan-200">ShuleHub · Usajili wa wanafunzi</p>
+          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-black sm:text-3xl">Sajili wanafunzi</h1>
+              <p className="mt-1 text-sm text-slate-300">Usajili wa Excel, upangaji wa masomo ya lazima na usimamizi wa masomo ya hiari.</p>
+            </div>
+            {bootstrap && <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-sm">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-cyan-200">Tawi / Ngazi</span>
+              <b>{bootstrap.branch_name || staff?.branch?.name || 'Tawi lako'}</b> · {levelNames[bootstrap.level]}
+            </div>}
           </div>
-          <button onClick={() => void loadBootstrap()} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">↻ Sasisha taarifa</button>
         </header>
 
-        {(pageError || notice) && <div role="status" className={'rounded-xl border px-4 py-3 text-sm ' + (pageError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{pageError || notice}</div>}
+        {(error || notice) && <div role="status" className={'rounded-xl border px-4 py-3 text-sm ' + (error ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{error || notice}</div>}
 
-        {!loading && data && (classes.length === 0 || data.years.length === 0 || subjects.length === 0 || (data.level === 'advanced' && data.combinations.length === 0)) && (
-          <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <b>Usajili haujaandaliwa kikamilifu.</b>
-            <p className="mt-1">Msimamizi wa shule anahitaji kuweka {classes.length === 0 ? 'madarasa, ' : ''}{data.years.length === 0 ? 'mwaka wa masomo, ' : ''}{subjects.length === 0 ? 'masomo na masomo ya lazima, ' : ''}{data.level === 'advanced' && data.combinations.length === 0 ? 'Combinations, ' : ''}kwenye mipangilio kabla ya kupakia wanafunzi.</p>
+        {loading ? <section className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">Inapakia taarifa za tawi...</section> : !bootstrap ? (
+          <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+            Mfumo haujapata ngazi ya tawi. Hakikisha tawi limewekewa Primary, Secondary au Advanced kwenye mipangilio ya shule.
+            <button onClick={() => void loadBootstrap()} className="ml-3 font-bold underline">Jaribu tena</button>
           </section>
-        )}
-
-        <nav className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2">
-          {[
-            ['base', '1. Excel ya msingi'],
-            ['optional', '2. Masomo ya hiari (Excel)'],
-            ['matrix', '3. Excel ya tiki'],
-            ['manage', 'Simamia masomo'],
-          ].map(([key, label]) => (
-            <button key={key} onClick={() => switchTab(key)} className={'rounded-xl px-3 py-2.5 text-sm font-bold transition ' + (tab === key ? 'bg-blue-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>{label}</button>
-          ))}
-        </nav>
-
-        {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">Inapakia madarasa na masomo ya tawi lako…</div> : data && (
+        ) : (
           <>
-            {tab === 'base' && <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div><h2 className="text-lg font-bold text-slate-900">Usajili wa msingi</h2><p className="mt-1 text-sm text-slate-500">Excel iwe na Jina, Jinsia, Darasa na Masomo (hiari). Masomo ya lazima yataongezwa yenyewe.</p></div>
-                <button onClick={() => downloadTemplate('base')} disabled={!classes.length} className="rounded-xl border border-blue-200 px-4 py-2.5 text-sm font-bold text-blue-700 disabled:opacity-40">Pakua Excel Template</button>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl bg-slate-50 p-3"><span className="text-xs text-slate-500">Ngazi</span><p className="font-bold">{levelNames[data.level]}</p></div>
-                <div className="rounded-xl bg-slate-50 p-3"><span className="text-xs text-slate-500">Madarasa</span><p className="font-bold">{classes.length}</p></div>
-                <div className="rounded-xl bg-slate-50 p-3"><span className="text-xs text-slate-500">Masomo ya lazima</span><p className="font-bold">{compulsory.length}</p></div>
-              </div>
-              {compulsory.length > 0 && <div className="text-xs text-slate-600"><b>Masomo ya lazima:</b> {compulsory.map((s) => s.name).join(', ')}</div>}
-              {data.level === 'advanced' && <p className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800">Kwa Advanced, andika code au jina la Combination kwenye safu ya Masomo. Mfumo utaongeza masomo yote ya Combination hiyo.</p>}
-              <label className="block rounded-xl border-2 border-dashed border-slate-300 p-6 text-center hover:border-blue-400">
-                <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleBaseFile(e, 'base')} />
-                <span className="block font-bold text-slate-800">Chagua Excel ya wanafunzi</span><span className="mt-1 block text-sm text-slate-500">.xlsx, .xls au .csv</span>
-              </label>
-            </section>}
+            <nav className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-2 sm:grid-cols-4">
+              {([
+                ['base', '1. Excel ya msingi'],
+                ['optionalExcel', '2. Masomo ya hiari'],
+                ['matrix', '3. Excel ya tiki'],
+                ['manage', '4. Simamia masomo'],
+              ] as [Tab, string][]).map(([key, label]) => (
+                <button key={key} onClick={() => chooseTab(key)} className={'rounded-xl px-3 py-3 text-xs font-bold transition sm:text-sm ' + (tab === key ? 'bg-blue-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>
+                  {label}
+                </button>
+              ))}
+            </nav>
 
-            {tab === 'optional' && <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div><h2 className="text-lg font-bold text-slate-900">Kupakia masomo ya hiari</h2><p className="mt-1 text-sm text-slate-500">Tumia baada ya Excel ya msingi kukamilika. Excel hii ina safu moja tu: Jina.</p></div>
-                <button onClick={() => downloadTemplate('optional')} className="rounded-xl border border-blue-200 px-4 py-2.5 text-sm font-bold text-blue-700">Pakua Excel Template</button>
-              </div>
-              <label className="block text-sm font-semibold text-slate-700">Chagua somo la hiari
-                <select value={optionalSubjectId} onChange={(e) => setOptionalSubjectId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 font-normal">
-                  <option value="">Chagua somo</option>{activeOptionalSubjects.map((s) => <option key={s.id} value={s.id}>{s.name}{s.code ? ' (' + s.code + ')' : ''}</option>)}
-                </select>
-              </label>
-              {activeOptionalSubjects.length === 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Hakuna somo la hiari lililowekwa kwenye ngazi hii. Angalia mipangilio ya masomo.</p>}
-              <label className="block rounded-xl border-2 border-dashed border-slate-300 p-6 text-center hover:border-blue-400">
-                <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleOptionalFile(e)} />
-                <span className="block font-bold text-slate-800">Pakia Excel yenye majina ya wanafunzi</span><span className="mt-1 block text-sm text-slate-500">Mfumo utalinganisha majina ndani ya tawi lako pekee.</span>
-              </label>
-              {optionalNames.length > 0 && <div className="rounded-xl bg-slate-50 p-4"><p className="font-bold">{optionalNames.length} majina yamepatikana · {selectedFile}</p><p className="mt-1 text-xs text-slate-500">Mfumo utahifadhi waliolingana na kuripoti majina yasiyopatikana au yenye utata.</p><button disabled={busy || !optionalSubjectId} onClick={() => void importOptional()} className="mt-3 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Inapakia…' : 'Ongeza somo kwa majina haya'}</button></div>}
-              {optionalResult && <div className="space-y-2 rounded-xl border border-slate-200 p-4"><p className="font-bold">Matokeo: {optionalResult.added} wameongezewa · {optionalResult.failed} hawajakamilika</p><div className="max-h-72 overflow-auto divide-y divide-slate-100">{optionalResult.outcomes.map((item, i) => <p key={i} className="py-2 text-sm"><b>{item.name}</b> — <span className={item.status === 'added' ? 'text-emerald-700' : 'text-red-700'}>{item.message}</span></p>)}</div></div>}
-            </section>}
-
-            {tab === 'matrix' && <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div><h2 className="text-lg font-bold text-slate-900">Usajili kwa mfumo wa tiki</h2><p className="mt-1 text-sm text-slate-500">Kila somo lina safu yake. Weka ✓ kwa masomo anayosomea mwanafunzi. Masomo ya lazima yataongezwa yenyewe.</p></div>
-                <button onClick={() => downloadTemplate('matrix')} disabled={!classes.length || !subjects.length} className="rounded-xl border border-blue-200 px-4 py-2.5 text-sm font-bold text-blue-700 disabled:opacity-40">Pakua Excel yenye masomo</button>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Safu za mwanzo: <b>Jina, Jinsia, Darasa</b>. Kisha kila somo lina safu yake. Tumia ✓, ✔, X au 1 kuweka tiki. {data.level === 'advanced' ? 'Kwa Advanced, tia tiki masomo yote ya Combination moja.' : ''}</div>
-              <label className="block rounded-xl border-2 border-dashed border-slate-300 p-6 text-center hover:border-blue-400">
-                <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleBaseFile(e, 'matrix')} />
-                <span className="block font-bold text-slate-800">Chagua Excel yenye tiki</span><span className="mt-1 block text-sm text-slate-500">.xlsx, .xls au .csv</span>
-              </label>
-            </section>}
-
-            {tab === 'manage' && <section className="grid gap-4 lg:grid-cols-[.9fr_1.1fr]">
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h2 className="font-bold text-slate-900">Tafuta mwanafunzi</h2>
-                <input value={search} onChange={(e) => { setSearch(e.target.value); setSelectedLearner(null) }} placeholder="Andika jina la mwanafunzi…" className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm" />
-                <div className="max-h-[500px] divide-y divide-slate-100 overflow-auto">
-                  {learners.map((learner) => <button key={learner.id} onClick={() => selectLearner(learner)} className={'block w-full rounded-lg p-3 text-left hover:bg-slate-50 ' + (selectedLearner?.id === learner.id ? 'bg-blue-50 ring-1 ring-blue-200' : '')}>
-                    <b className="block text-sm text-slate-900">{learner.name}</b><span className="text-xs text-slate-500">{learner.class_name} · {learner.student_number}</span>
-                  </button>)}
-                  {search.trim().length >= 2 && learners.length === 0 && <p className="p-3 text-sm text-slate-500">Hakuna mwanafunzi aliyepatikana.</p>}
-                </div>
-              </div>
-              <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                {!selectedLearner ? <div className="py-12 text-center text-sm text-slate-500">Tafuta kisha chagua mwanafunzi ili kuona masomo yake.</div> : <>
-                  <div><h2 className="text-lg font-bold text-slate-900">{selectedLearner.name}</h2><p className="text-sm text-slate-500">{selectedLearner.class_name} · {selectedLearner.student_number}</p></div>
-                  <div><h3 className="mb-2 text-sm font-bold text-slate-700">Masomo anayosomea</h3><div className="flex flex-wrap gap-2">
-                    {selectedLearner.subjects.map((subject) => <span key={subject.assignment_id} className={'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold ' + (subject.is_compulsory ? 'bg-slate-100 text-slate-700' : 'bg-blue-50 text-blue-800')}>
-                      {subject.name}{subject.is_compulsory ? <span title="Somo la lazima">🔒</span> : <button disabled={busy} onClick={() => void changeSubject('remove', subject.id)} className="font-black text-red-600" title="Ondoa somo la hiari">×</button>}
-                    </span>)}
-                    {selectedLearner.subjects.length === 0 && <p className="text-sm text-slate-500">Hakuna somo lililounganishwa.</p>}
-                  </div></div>
-                  <div className="rounded-xl bg-slate-50 p-4">
-                    <h3 className="mb-2 text-sm font-bold text-slate-800">Ongeza somo la hiari</h3>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <select value={manageSubjectId} onChange={(e) => setManageSubjectId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">
-                        <option value="">Chagua somo</option>
-                        {activeOptionalSubjects.filter((s) => !selectedLearner.subjects.some((assigned) => assigned.id === s.id) && !(selectedLearner.combination_id && data.combination_subjects.some((cs) => cs.combination_id === selectedLearner.combination_id && cs.subject_id === s.id))).map((s) => <option key={s.id} value={s.id}>{s.name}{s.code ? ' (' + s.code + ')' : ''}</option>)}
-                      </select>
-                      <button disabled={busy || !manageSubjectId} onClick={() => void changeSubject('add', manageSubjectId)} className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">Ongeza</button>
-                    </div>
-                    <p className="mt-2 text-xs text-slate-500">Masomo ya lazima na masomo ya Combination hayawezi kufutwa kama masomo ya hiari.</p>
+            {tab === 'base' && <section className="space-y-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h2 className="text-lg font-black text-slate-900">Usajili wa msingi kupitia Excel</h2>
+                    <p className="mt-1 max-w-3xl text-sm text-slate-500">Excel iwe na Jina, Jinsia, Darasa na Masomo (kama yapo). Mfumo utaongeza masomo yaliyowekwa kuwa ya lazima kiotomatiki.</p>
                   </div>
-                  <div><button onClick={() => showHistory ? setShowHistory(false) : void loadHistory(selectedLearner.id)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700">{showHistory ? 'Ficha historia' : 'Tazama historia ya masomo'}</button></div>
-                  {showHistory && <div className="space-y-2 rounded-xl border border-slate-200 p-4"><h3 className="font-bold text-slate-800">Historia ya masomo</h3>{history.length === 0 ? <p className="text-sm text-slate-500">Hakuna historia bado.</p> : history.map((item) => <div key={item.id} className="border-t border-slate-100 py-2 text-sm"><p><b>{item.subject?.name || 'Somo'}</b> — <span className={item.action === 'added' ? 'text-emerald-700' : 'text-red-700'}>{item.action === 'added' ? 'limeongezwa' : 'limeondolewa'}</span></p><p className="text-xs text-slate-500">{formatDate(item.created_at)} · {item.actor} · {sourceName[item.source] || item.source}</p></div>)}</div>}
-                </>}
+                  <button onClick={() => downloadWorkbook('base', availableSubjects, bootstrap.level)} className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-800">Pakua template</button>
+                </div>
+                <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+                  <b className="text-slate-800">Ngazi: {levelNames[bootstrap.level]}.</b>
+                  {bootstrap.level === 'advanced'
+                    ? ' Kwenye safu ya Masomo weka Combination code kama PCM au PCB. Combination lazima iwe imewekwa kwenye mfumo.'
+                    : ' Safu ya Masomo inaweza kuwa tupu; masomo ya lazima yataongezwa yenyewe. Masomo ya hiari unaweza kuyaandika kwa code au jina, yakitenganishwa kwa koma.'}
+                </div>
+                <label className="mt-5 block">
+                  <span className="mb-2 block text-sm font-bold text-slate-700">Chagua Excel ya msingi (.xlsx, .xls au .csv)</span>
+                  <input type="file" accept=".xlsx,.xls,.csv" onChange={e => void handleBaseFile(e, 'base-import')} className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-bold file:text-blue-700"/>
+                </label>
               </div>
+              {preview.length > 0 && <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div><h3 className="font-black text-slate-900">Uhakiki kabla ya kuhifadhi</h3><p className="text-xs text-slate-500">{preview.length} mistari · {validPreview.length} sahihi · {invalidPreviewCount} yenye makosa</p></div>
+                  <button disabled={busy || validPreview.length === 0} onClick={() => void saveBaseImport()} className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Inahifadhi...' : 'Hifadhi wanafunzi sahihi (' + validPreview.length + ')'}</button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Mstari</th><th className="px-4 py-3">Jina</th><th className="px-4 py-3">Jinsia</th><th className="px-4 py-3">Darasa</th><th className="px-4 py-3">Masomo / Combination</th><th className="px-4 py-3">Uhakiki</th></tr></thead>
+                    <tbody>{preview.map(row => <tr key={row.row} className="border-t border-slate-100 align-top">
+                      <td className="px-4 py-3 text-slate-500">{row.row}</td><td className="px-4 py-3 font-semibold text-slate-800">{row.name || '—'}</td><td className="px-4 py-3">{row.gender}</td><td className="px-4 py-3">{row.className}</td><td className="px-4 py-3">{row.subjects}</td>
+                      <td className="px-4 py-3">{row.errors.length ? <span className="text-xs font-semibold text-rose-700">{row.errors.join(' ')}</span> : <span className="text-xs font-bold text-emerald-700">Sahihi</span>}</td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+              </div>}
             </section>}
 
-            {(tab === 'base' || tab === 'matrix') && preview.length > 0 && <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-slate-900">Uhakiki wa Excel</h2><p className="text-sm text-slate-500">{selectedFile} · Mistari {preview.length} · Wenye makosa {validationErrors.length}</p></div><button onClick={() => { setPreview([]); setRecords([]); setValidationErrors([]); setSelectedFile('') }} className="text-sm font-semibold text-slate-500">Ondoa faili</button></div>
-              {validationErrors.length > 0 && <div className="max-h-44 overflow-auto rounded-xl bg-red-50 p-3 text-sm text-red-800"><b>Rekebisha haya kabla ya kuhifadhi:</b>{validationErrors.map((message, i) => <p key={i} className="mt-1">{message}</p>)}</div>}
-              <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Mstari</th><th className="p-3">Jina</th><th className="p-3">Jinsia</th><th className="p-3">Darasa</th><th className="p-3">Masomo yanayoonekana</th><th className="p-3">Hali</th></tr></thead><tbody>{preview.slice(0, 100).map((row) => <tr key={row.rowNumber} className="border-t border-slate-100"><td className="p-3">{row.rowNumber}</td><td className="p-3 font-semibold">{row.name || '—'}</td><td className="p-3">{row.gender}</td><td className="p-3">{row.className || '—'}</td><td className="p-3">{row.subjects || '—'}</td><td className="p-3"><span className={row.valid ? 'text-emerald-700' : 'text-red-700'}>{row.valid ? 'Sawa' : 'Kosa'}</span></td></tr>)}</tbody></table></div>
-              {preview.length > 100 && <p className="text-xs text-slate-500">Inaonyesha mistari 100 ya mwanzo pekee.</p>}
-              <button disabled={busy || !records.length || validationErrors.length > 0 || (classes.length === 0 || data.years.length === 0 || subjects.length === 0)} onClick={() => void importBase()} className="rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Inahifadhi…' : 'Thibitisha na sajili wanafunzi ' + records.length}</button>
-              <p className="text-xs text-slate-500">Usajili wote utahifadhiwa kwa pamoja. Kosa la mwanafunzi mmoja litazuia batch nzima kuhifadhiwa nusu.</p>
+            {tab === 'optionalExcel' && <section className="space-y-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div><h2 className="text-lg font-black text-slate-900">Kuongeza somo la hiari kwa Excel</h2><p className="mt-1 text-sm text-slate-500">Njia hii hutumika baada ya wanafunzi kusajiliwa kwa Excel ya msingi.</p></div>
+                  <button onClick={() => downloadWorkbook('optional', availableSubjects, bootstrap.level)} className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-800">Pakua template</button>
+                </div>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-bold text-slate-700">Somo la kuongeza
+                    <select value={optionalSubjectId} onChange={e => setOptionalSubjectId(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 font-normal">
+                      <option value="">Chagua somo la hiari</option>
+                      {optionalSubjects.map(s => <option key={s.id} value={s.id}>{s.code ? s.code + ' · ' : ''}{s.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-sm font-bold text-slate-700">Excel yenye majina tu
+                    <input type="file" accept=".xlsx,.xls,.csv" onChange={e => void handleOptionalFile(e)} className="mt-2 block w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-bold file:text-blue-700"/>
+                  </label>
+                </div>
+                <p className="mt-3 text-xs text-slate-500">Majina lazima yafanane na majina yaliyosajiliwa. Jina likiwiana kwa wanafunzi zaidi ya mmoja, mfumo hautabahatisha mwanafunzi.</p>
+              </div>
+              {optionalRows.length > 0 && <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="font-black text-slate-900">Majina yaliyosomwa</h3><p className="text-xs text-slate-500">{optionalRows.length} majina</p></div><button disabled={busy || !optionalSubjectId || optionalRows.every(r => !!r.error)} onClick={() => void saveOptionalImport()} className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Inaongeza...' : 'Ongeza somo kwa majina haya'}</button></div>
+                <div className="max-h-72 overflow-y-auto p-4"><div className="grid gap-2 sm:grid-cols-2">{optionalRows.map(row => <div key={row.row} className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2 text-sm"><span>{row.name}</span>{row.error && <span className="text-xs font-semibold text-rose-700">{row.error}</span>}</div>)}</div></div>
+              </div>}
+              {optionalOutcomes.length > 0 && <div className="rounded-2xl border border-slate-200 bg-white p-5"><h3 className="mb-3 font-black text-slate-900">Matokeo ya upakiaji</h3><div className="space-y-2">{optionalOutcomes.map((item, index) => <div key={index} className="flex items-start justify-between gap-3 border-b border-slate-100 py-2 text-sm"><span>{item.name}</span><span className={item.status === 'added' ? 'text-emerald-700' : 'text-rose-700'}>{item.message}</span></div>)}</div></div>}
+            </section>}
+
+            {tab === 'matrix' && <section className="space-y-5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><h2 className="text-lg font-black text-slate-900">Usajili kwa Excel yenye tiki</h2><p className="mt-1 text-sm text-slate-500">Excel itakuwa na Jina, Jinsia, Darasa na safu za masomo. Tiki inaonyesha mwanafunzi anasoma somo hilo.</p></div><button onClick={() => downloadWorkbook('matrix', availableSubjects, bootstrap.level)} className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-800">Pakua template ya tiki</button></div>
+                <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Weka alama <b>✓</b> au <b>x</b> kwenye masomo anayosomea. Masomo ya lazima yataongezwa kiotomatiki. {bootstrap.level === 'advanced' ? 'Kwa Advanced, tiki za masomo lazima zilingane na Combination iliyosanidiwa kwa darasa.' : ''}</div>
+                <label className="mt-5 block"><span className="mb-2 block text-sm font-bold text-slate-700">Chagua Excel ya tiki</span><input type="file" accept=".xlsx,.xls,.csv" onChange={e => void handleBaseFile(e, 'matrix-import')} className="block w-full rounded-xl border border-slate-200 bg-white p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-bold file:text-blue-700"/></label>
+              </div>
+              {preview.length > 0 && <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="font-black text-slate-900">Uhakiki wa Excel yenye tiki</h3><p className="text-xs text-slate-500">{preview.length} mistari · {validPreview.length} sahihi · {invalidPreviewCount} yenye makosa</p></div><button disabled={busy || validPreview.length === 0} onClick={() => void saveBaseImport()} className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? 'Inahifadhi...' : 'Hifadhi walio sahihi (' + validPreview.length + ')'}</button></div>
+                <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Mstari</th><th className="px-4 py-3">Jina</th><th className="px-4 py-3">Jinsia</th><th className="px-4 py-3">Darasa</th><th className="px-4 py-3">Masomo</th><th className="px-4 py-3">Uhakiki</th></tr></thead><tbody>{preview.map(row => <tr key={row.row} className="border-t border-slate-100 align-top"><td className="px-4 py-3">{row.row}</td><td className="px-4 py-3 font-semibold">{row.name}</td><td className="px-4 py-3">{row.gender}</td><td className="px-4 py-3">{row.className}</td><td className="px-4 py-3">{row.subjects}</td><td className="px-4 py-3">{row.errors.length ? <span className="text-xs font-semibold text-rose-700">{row.errors.join(' ')}</span> : <span className="text-xs font-bold text-emerald-700">Sahihi</span>}</td></tr>)}</tbody></table></div>
+              </div>}
+            </section>}
+
+            {tab === 'manage' && <section className="grid gap-5 lg:grid-cols-[.9fr_1.1fr]">
+              <div className="space-y-4">
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="text-lg font-black text-slate-900">Tafuta mwanafunzi</h2>
+                  <p className="mt-1 text-sm text-slate-500">Tafuta kwa jina, kisha ongeza au ondoa somo la hiari.</p>
+                  <form onSubmit={searchForStudent} className="mt-4 flex gap-2"><input value={manualQuery} onChange={e => setManualQuery(e.target.value)} placeholder="Andika jina la mwanafunzi..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-3 text-sm"/><button disabled={busy} className="rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">Tafuta</button></form>
+                  {manualStudents.length > 0 && <div className="mt-4 space-y-2">{manualStudents.map(student => <button key={student.id} onClick={() => void selectStudent(student)} className={'block w-full rounded-xl border p-3 text-left ' + (selectedStudent?.id === student.id ? 'border-blue-300 bg-blue-50' : 'border-slate-200 hover:bg-slate-50')}><span className="block font-bold text-slate-900">{student.name}</span><span className="text-xs text-slate-500">{student.student_number} · {student.class_name}</span></button>)}</div>}
+                </section>
+                {selectedStudent && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h3 className="font-black text-slate-900">Ongeza somo la hiari</h3>
+                  <p className="mt-1 text-sm text-slate-500">{selectedStudent.name} · {selectedStudent.class_name}</p>
+                  <div className="mt-4 flex flex-col gap-2 sm:flex-row"><select value={manualSubjectId} onChange={e => setManualSubjectId(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-3 text-sm"><option value="">Chagua somo la hiari</option>{manualOptionalSubjects.map(s => <option key={s.id} value={s.id}>{s.code ? s.code + ' · ' : ''}{s.name}</option>)}</select><button disabled={busy || !manualSubjectId} onClick={() => void changeManualSubject('add', manualSubjectId)} className="rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">Ongeza</button></div>
+                  <p className="mt-2 text-xs text-slate-500">Masomo ya lazima na masomo ya Combination hayawezi kuondolewa.</p>
+                </section>}
+              </div>
+
+              {selectedStudent ? <div className="space-y-4">
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="font-black text-slate-900">Masomo anayosomea</h2>
+                  <div className="mt-3 space-y-2">{selectedStudent.subjects.length ? selectedStudent.subjects.map(subject => <div key={subject.assignment_id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-3"><div><b className="text-sm text-slate-800">{subject.name}</b><span className="ml-2 text-xs text-slate-400">{subject.code}</span>{subject.is_compulsory && <span className="ml-2 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">LAZIMA</span>}</div>{subject.is_compulsory ? <span className="text-xs font-semibold text-slate-400">Linalindwa</span> : <button disabled={busy} onClick={() => void changeManualSubject('remove', subject.id)} className="text-xs font-bold text-rose-700 disabled:opacity-50">Ondoa</button>}</div>) : <p className="text-sm text-slate-500">Hakuna masomo yaliyopangwa kwa mwanafunzi huyu.</p>}</div>
+                </section>
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="font-black text-slate-900">Historia ya masomo</h2><p className="mt-1 text-xs text-slate-500">Mabadiliko yaliyofanyika, chanzo, mhusika na muda.</p>
+                  <div className="mt-3 space-y-3">{history.length ? history.map(item => <div key={item.id} className="border-l-2 border-slate-200 pl-3"><div className="flex flex-wrap items-center gap-2"><b className="text-sm text-slate-800">{item.subject?.name || 'Somo'}</b><span className={'rounded-full px-2 py-0.5 text-[10px] font-bold ' + (item.action === 'added' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700')}>{item.action === 'added' ? 'Limeongezwa' : 'Limeondolewa'}</span></div><p className="mt-1 text-xs text-slate-500">{sourceLabel(item.source)} · {item.actor} · {dateLabel(item.created_at)}</p></div>) : <p className="text-sm text-slate-500">Hakuna historia ya masomo bado.</p>}</div>
+                </section>
+              </div> : <section className="flex min-h-64 items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Tafuta mwanafunzi na umchague ili kuona masomo na historia yake.</section>}
             </section>}
           </>
         )}
