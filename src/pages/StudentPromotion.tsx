@@ -152,7 +152,7 @@ export default function StudentPromotion() {
             {classId && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 p-5">
                 <h2 className="font-black text-slate-900">Wanafunzi wa darasa hili</h2>
-                <p className="mt-1 text-sm text-slate-500">Weka tiki kwa mwanafunzi atakayorudia darasa hili. Asiyewekewa tiki atapandishwa darasa moja.</p>
+                <p className="mt-1 text-sm text-slate-500">Weka tiki kwa mwanafunzi atakayorudia darasa hili. Asiyewekewa tiki atapandishwa darasa moja, au atahitimu akiwa darasa la mwisho.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" disabled={!students.length || !!result} onClick={() => setRepeatIds(students.map(item => item.id))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-40">Weka tiki kwa wote</button>
                   <button type="button" disabled={!students.length || !!result} onClick={() => setRepeatIds([])} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-40">Ondoa tiki zote</button>
@@ -165,7 +165,7 @@ export default function StudentPromotion() {
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-5 py-3 text-xs">
                     <span className="font-semibold text-slate-600">{students.length} wanafunzi</span>
-                    <span className="text-amber-800">{repeatIds.length} watarudia · {students.length - repeatIds.length} watapanda / kuhitimu</span>
+                    <span className="text-amber-800">{repeatIds.length} watarudia · {students.length - repeatIds.length} watapanda / watahitimu</span>
                   </div>
                   <div className="divide-y divide-slate-100">
                     {students.map((student, index) => {
@@ -177,7 +177,7 @@ export default function StudentPromotion() {
                           <span className="block text-xs text-slate-500">{student.student_number} · {student.gender === 'male' ? 'Mwanaume' : student.gender === 'female' ? 'Mwanamke' : '—'}</span>
                         </span>
                         <span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (checked ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')}>
-                          {checked ? 'Atarudia' : 'Atapanda'}
+                          {checked ? 'Atarudia' : 'Atapanda / atahitimu'}
                         </span>
                       </label>
                     })}
