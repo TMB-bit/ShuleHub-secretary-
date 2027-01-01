@@ -102,6 +102,121 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+
+  if (action === "promotion-bootstrap") {
+    const { data: yearRows, error: yearError } = await admin.from("academic_years")
+      .select("id,name,starts_on,ends_on,is_current")
+      .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id)
+      .order("starts_on", { ascending: true, nullsFirst: false });
+    if (yearError) return json({ error: "Imeshindikana kusoma miaka ya masomo." }, 500);
+    const currentRows = (yearRows ?? []).filter((item: any) => item.is_current);
+    if (currentRows.length !== 1) {
+      return json({ error: "Weka mwaka mmoja tu kuwa mwaka wa sasa kwenye mipangilio ya shule." }, 409);
+    }
+    const currentYear = currentRows[0];
+    const yearNumber = (item: any) => {
+      const fromDate = item?.starts_on ? Number(String(item.starts_on).slice(0, 4)) : 0;
+      const fromName = Number((String(item?.name ?? "").match(/[0-9]{4}/) || [])[0] || 0);
+      return fromDate || fromName;
+    };
+    const currentNumber = yearNumber(currentYear);
+    const nextYear = (yearRows ?? [])
+      .filter((item: any) => item.id !== currentYear.id && yearNumber(item) > currentNumber)
+      .sort((a: any, b: any) => yearNumber(a) - yearNumber(b)
+        || String(a.starts_on ?? "").localeCompare(String(b.starts_on ?? "")))[0] ?? null;
+
+    let classQuery = admin.from("classes")
+      .select("id,name,level,academic_year_id")
+      .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).eq("level", level)
+      .or("academic_year_id.is.null,academic_year_id.eq." + currentYear.id)
+      .order("name");
+    const { data: classes, error: classError } = await classQuery;
+    if (classError) return json({ error: "Imeshindikana kusoma madarasa ya mwaka wa sasa." }, 500);
+    let visibleClasses = classes ?? [];
+    if (staff.role === "teacher") {
+      const { data: assignments, error: assignmentError } = await admin.from("teacher_subjects")
+        .select("class_id").eq("teacher_id", staff.teacher_id)
+        .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id);
+      if (assignmentError) return json({ error: "Imeshindikana kuthibitisha madarasa ya mwalimu." }, 500);
+      const allowed = new Set((assignments ?? []).map((item: any) => item.class_id));
+      visibleClasses = visibleClasses.filter((item: any) => allowed.has(item.id));
+    }
+    return json({
+      level,
+      branch_name: staff.branches?.name ?? "",
+      current_year: currentYear,
+      next_year: nextYear,
+      classes: visibleClasses,
+    });
+  }
+
+  if (action === "promotion-students") {
+    const classId = clean(body?.class_id);
+    if (!classId) return json({ error: "Chagua darasa kwanza." }, 400);
+    const { data: currentYear, error: currentYearError } = await admin.from("academic_years")
+      .select("id,name,is_current").eq("school_id", staff.school_id)
+      .eq("branch_id", staff.branch_id).eq("is_current", true).maybeSingle();
+    if (currentYearError || !currentYear) {
+      return json({ error: "Mwaka wa sasa wa masomo haujawekwa vizuri." }, 409);
+    }
+    const { data: sourceClass, error: sourceClassError } = await admin.from("classes")
+      .select("id,name,level,academic_year_id").eq("id", classId)
+      .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).maybeSingle();
+    if (sourceClassError || !sourceClass
+      || (sourceClass.academic_year_id && sourceClass.academic_year_id !== currentYear.id)) {
+      return json({ error: "Darasa ulilochagua si la mwaka wa sasa." }, 400);
+    }
+    if (staff.role === "teacher") {
+      const { data: assignment } = await admin.from("teacher_subjects").select("class_id")
+        .eq("teacher_id", staff.teacher_id).eq("class_id", classId)
+        .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id).limit(1).maybeSingle();
+      if (!assignment) return json({ error: "Huna ruhusa ya kuona wanafunzi wa darasa hili." }, 403);
+    }
+    const { data: enrollments, error: enrollmentError } = await admin.from("student_enrollments")
+      .select("id,student_id").eq("school_id", staff.school_id).eq("branch_id", staff.branch_id)
+      .eq("class_id", classId).eq("academic_year_id", currentYear.id).eq("status", "active");
+    if (enrollmentError) return json({ error: "Imeshindikana kusoma wanafunzi wa darasa hili." }, 500);
+    const studentIds = [...new Set((enrollments ?? []).map((item: any) => item.student_id))];
+    if (!studentIds.length) {
+      return json({ current_year: currentYear, source_class: sourceClass, students: [] });
+    }
+    const { data: rows, error: studentsError } = await admin.from("students")
+      .select("id,student_number,first_name,middle_name,last_name,gender")
+      .eq("school_id", staff.school_id).eq("branch_id", staff.branch_id)
+      .eq("status", "active").in("id", studentIds)
+      .order("first_name").order("last_name");
+    if (studentsError) return json({ error: "Imeshindikana kusoma majina ya wanafunzi." }, 500);
+    const enrollmentByStudent = new Map((enrollments ?? []).map((item: any) => [item.student_id, item.id]));
+    return json({
+      current_year: currentYear,
+      source_class: sourceClass,
+      students: (rows ?? []).map((student: any) => ({
+        id: student.id,
+        student_number: student.student_number,
+        name: fullName(student),
+        gender: student.gender,
+        enrollment_id: enrollmentByStudent.get(student.id),
+      })),
+    });
+  }
+
+  if (action === "promote-class") {
+    const classId = clean(body?.class_id);
+    const repeatIds = Array.isArray(body?.repeat_student_ids)
+      ? [...new Set(body.repeat_student_ids.map((id: unknown) => clean(id)).filter(Boolean))]
+      : [];
+    if (!classId) return json({ error: "Chagua darasa kwanza." }, 400);
+    const { data, error } = await admin.rpc("promote_students_batch_internal", {
+      p_school_id: staff.school_id,
+      p_branch_id: staff.branch_id,
+      p_staff_id: staff.id,
+      p_source_class_id: classId,
+      p_repeat_student_ids: repeatIds,
+    });
+    if (error) return json({ error: error.message || "Imeshindikana kuvusha wanafunzi." }, 400);
+    return json({ success: true, ...data });
+  }
+
   if (action === "base-import" || action === "matrix-import") {
     const records = body?.records;
     if (!Array.isArray(records) || records.length < 1 || records.length > 500) {
