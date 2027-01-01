@@ -200,16 +200,12 @@ export default function StudentRegistration() {
     const key = normalize(value)
     const direct = combinations.find(c => normalize(c.code) === key || normalize(c.name) === key)
     if (direct) return direct
-    const candidates = [selectedIds, selectedIds.filter(id => !bootstrap.subjects.find(s => s.id === id)?.is_compulsory)]
-    for (const selection of candidates) {
-      const selected = new Set(selection)
-      const match = combinations.find(c => {
-        const ids = bootstrap.combination_subjects.filter(x => x.combination_id === c.id && x.class_id === classId).map(x => x.subject_id)
-        return ids.length > 0 && ids.length === selected.size && ids.every(id => selected.has(id))
-      })
-      if (match) return match
-    }
-    return null
+    const selected = new Set(selectedIds)
+    const matches = combinations.filter(c => {
+      const ids = bootstrap.combination_subjects.filter(x => x.combination_id === c.id && x.class_id === classId).map(x => x.subject_id)
+      return ids.length > 0 && ids.every(id => selected.has(id))
+    })
+    return matches.length === 1 ? matches[0] : null
   }
 
   async function readGrid(selectedFile: File) {
